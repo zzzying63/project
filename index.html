@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SignalCheck • Strategy review</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f7;color:#122c3c;font:15px/1.5 "Segoe UI",sans-serif;font-variant-numeric:tabular-nums}header{background:#102c3b;color:white}header div,main{width:min(1380px,94%);margin:auto}header div,.flex{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}header div{height:65px}strong{font-size:23px;letter-spacing:-.7px}strong span{color:#71e2be}header small{color:#bce6df}main{padding:26px 0}h1,h2,p,h3{margin:0}h1{font-size:30px;letter-spacing:-1px}h2{font-size:20px;letter-spacing:-.5px}p,small{color:#566b79}small{font-size:13px}section,aside{background:white;border:1px solid #dce4e9;border-radius:14px;padding:22px}article{display:grid;grid-template-columns:292px minmax(0,1fr);gap:18px;margin:20px 0}aside{align-self:start}section+section{margin-top:16px}#probes{margin-top:12px}label,.tag{display:block;font-weight:600;font-size:14px;margin:17px 0 6px}button,.upload{border:none;cursor:pointer;border-radius:8px;font:600 14px "Segoe UI";padding:11px 16px;background:#123648;color:white;text-align:center}button:hover,.upload:hover{filter:brightness(1.14)}button:disabled{opacity:.45;cursor:default}button.secondary,.upload{background:#e6f3f1;color:#026858}aside button,.upload{width:100%}a,summary{color:#066d62;cursor:pointer}input,textarea{width:100%;padding:9px 11px;border:1px solid #c5d4dd;border-radius:7px;color:inherit;font:inherit}input[type=range]{padding:0;accent-color:#00836c}textarea{resize:vertical;line-height:1.4;font-size:14px}#go{background:#007961;padding:14px;margin-top:10px}#source{overflow-wrap:anywhere;font-weight:600;display:block;margin:13px 0 4px}hr{border:0;border-top:1px solid #e1e9ed;margin:18px 0}#msg{color:#9c391d;background:#fff0de;padding:12px 20px;margin-top:16px;border-radius:10px}#msg:empty{display:none}.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:18px 0}.stats b{display:block;font-size:29px;letter-spacing:-1px}.green,.stats b:first-of-type{color:#007966}.stats div:first-child b{color:#007966}.stats div:nth-child(2) b{color:#ae5032}.stats div:nth-child(n+3) b{color:#143645}canvas{width:100%;height:244px;display:block}table{width:100%;border-collapse:collapse;text-align:right;font-size:14px}td,th{padding:8px 4px;border-bottom:1px solid #e7ecee}th{font-weight:500;color:#61717f}td:first-child,th:first-child{text-align:left}summary{font-weight:600;margin:12px 0}pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}#review{border-top:4px solid #09836c}.result{display:grid;grid-template-columns:1fr 1.1fr;gap:25px;margin-top:18px}.result p{margin:12px 0}.note{background:#eef7f4;padding:12px;border-radius:8px}#review button{background:#007961}footer{margin:18px 0;font-size:13px;color:#556d7b}#plot{position:relative}#tip{position:absolute;background:#102c3b;color:white;padding:8px 12px;border-radius:6px;pointer-events:none;font-size:13px}#file{width:100%;font-size:13px}.key{color:#6675bd}.line{font-weight:600;font-size:14px}#intro{margin:12px 0}#focus{color:#007961}#axis{color:#5a6e7d}#export{display:flex;gap:8px}.scroll{overflow-x:auto}
+@media(max-width:940px){article{grid-template-columns:235px minmax(0,1fr)}.stats,.result{grid-template-columns:1fr 1fr}.result{display:block}section,aside{padding:15px}.stats b{font-size:24px}}
+@media(max-width:700px){article{display:block}aside{margin-bottom:15px}header small{display:none}h1{font-size:24px}}
+@media print{aside,button,#export,header{display:none}article{display:block}section{break-inside:avoid}}
+</style>
+<header><div><strong>Signal<span>Check</span></strong><small>Local workspace &nbsp; / &nbsp; Qwen2.5 1.5B &nbsp; / &nbsp; Offline</small></div></header>
+<main>
+<div class="flex"><div><h1>Moving average review</h1><p>Compare a long-or-cash rule with buying and holding the same asset.</p></div><div id="export"><button class="secondary" id="daily" disabled>Daily CSV</button><button id="json" disabled>Export JSON</button></div></div>
+<div id="msg" role="status"></div>
+<article><aside>
+<h2>Backtest settings</h2>
+<span id="source">S&amp;P 500 · 2016–2025</span><small id="count"></small>
+<label for="file" class="upload" tabindex="0">Import daily CSV</label><input type="file" accept=".csv" id="file" hidden>
+<div class="flex"><a href="/sample.csv" download="SPX_2016_2025.csv">Sample CSV</a><a id="reset" href="#">Reset</a></div>
+<hr>
+<form id="form">
+<label for="win">Moving average (days)</label><input id="win" type="number" min="10" max="250" value="100" required>
+<label for="fee">One-way cost (bp)</label><input id="fee" type="number" min="0" max="100" value="5" required>
+<label for="split">Early period &nbsp; <span id="pct">70%</span></label><input id="split" type="range" min="50" max="80" step="5" value="70">
+<label for="brief">Research question</label><textarea rows="3" id="brief" maxlength="180" placeholder="Leave blank to prioritize downside.">Could a different moving average length change this result?</textarea>
+<button id="go">Run AI stress test</button></form>
+<small id="hint">Your data stays on this computer.</small>
+</aside>
+<div>
+<section id="overview"><div class="flex"><h2>Test period</h2><small id="period"></small></div>
+<div class="stats" id="stats"></div>
+<div class="flex"><span class="line green" id="legend">Strategy</span><span class="line key">Buy and hold</span><small>Growth of 100</small></div>
+<div id="plot"><canvas id="chart" aria-label="Cumulative value of strategy and benchmark"></canvas><div id="tip" hidden></div></div>
+<details><summary>Earlier period and benchmark comparison</summary><div class="scroll" id="compare"></div></details>
+</section>
+<section id="review"><div class="flex"><h2 id="focus">AI stress test</h2><small id="status">Ready</small></div><p id="intro">Run a review to let Qwen select a follow-up test using your question and the measured sensitivities.</p><div id="details"></div></section>
+<section><h2>Initial sensitivity checks</h2><p>Each row changes one assumption. Differences are in percentage points (pp).</p><div id="probes" class="scroll"></div>
+<details><summary>Method, assumptions and data</summary>
+<p id="method"></p><p>At close t, the rule checks whether price is above its trailing simple average. A signal at t trades at the next close. Each period starts in cash. Every switch incurs the selected cost, including initial purchases. The last value uses the closing price without an exit fee. The benchmark buys once. Cash earns zero.</p><br>
+<p>Return is cumulative after costs. Maximum drawdown is the worst fall from a prior peak. Sharpe uses daily net returns, zero risk-free rate and 252 sessions per year. A flat series has no Sharpe ratio. The sample uses the Cboe SPX price index without dividends. It excludes taxes and additional slippage. Use positive, ascending daily Date,Close data in UTF-8. Uploaded data is user-supplied and unverified.</p></details></section>
+</div></article><footer>Research and classroom use only. Repeated testing on the same period can overfit. Historical performance does not predict future results.</footer>
+</main>
+<script>
+const $=x=>document.getElementById(x),fmt=x=>x==null?'—':x.toFixed(2),pc=x=>fmt(x)+'%',pp=x=>(x>0?'+':'')+fmt(x)+' pp';
+let raw=null,current=null,busy=false;
+function table(head,rows){return '<table><thead><tr>'+head.map(v=>'<th>'+v+'</th>').join('')+'</tr></thead><tbody>'+rows.map(a=>'<tr>'+a.map(v=>'<td>'+v+'</td>').join('')+'</tr>').join('')+'</tbody></table>'}
+function draw(){
+ if(!current)return;
+ let c=$('chart'),w=c.clientWidth,h=c.clientHeight,d=devicePixelRatio,t=c.getContext('2d'),a=current.base.curve,b=current.hold.curve,N=a.length-1;
+ c.width=w*d;c.height=h*d;t.scale(d,d);t.font='12px Segoe UI';let lo=Math.floor(Math.min(...a,...b)*10)/10,hi=Math.ceil(Math.max(...a,...b)*10)/10;if(hi<=lo)hi=lo+.1;
+ const X=i=>45+i*(w-62)/N,Y=v=>18+(hi-v)*(h-52)/(hi-lo);
+ t.fillStyle='#607481';t.strokeStyle='#e6ebf0';t.textAlign='right';
+ for(let j=0;j<=4;j++){let v=lo+(hi-lo)*j/4;t.fillText((v*100).toFixed(1),39,Y(v)+4);t.beginPath();t.moveTo(45,Y(v));t.lineTo(w-17,Y(v));t.stroke()}
+ for(let i=0;i<=4;i++){let k=Math.round(N*i/4);t.textAlign=i==4?'right':i==0?'left':'center';t.fillText(current.dates[k].slice(0,7),X(k),h-9)}
+ for(let [values,col] of [[b,'#7887ca'],[a,'#00836a']]){t.beginPath();values.forEach((v,i)=>t.lineTo(X(i),Y(v)));t.strokeStyle=col;t.lineWidth=2.2;t.stroke()}
+ c.onmousemove=e=>{let i=Math.max(0,Math.min(N,Math.round((e.offsetX-45)*N/(w-62))));$('tip').hidden=false;$('tip').style.left=Math.max(0,Math.min(w-164,X(i)+5))+'px';$('tip').style.top='15px';$('tip').innerHTML=current.dates[i]+'<br>Strategy '+fmt(100*a[i])+'<br>Buy and hold '+fmt(100*b[i])};c.onmouseleave=()=>$('tip').hidden=true
+}
+function show(b){$('overview').hidden=$('review').hidden=$('probes').parentElement.hidden=false;
+ current=b;let base=b.base,hold=b.hold;
+ $('count').textContent=b.count.toLocaleString('en-US')+' closes, '+b.first+' to '+b.dates.at(-1);
+ $('period').textContent=b.dates[0]+' to '+b.dates.at(-1);
+ $('stats').innerHTML=[['Net return',pc(base.ret),pc(hold.ret)+' benchmark'],['Max drawdown',pc(base.dd),pc(hold.dd)+' benchmark'],['Sharpe ratio',fmt(base.sharpe),fmt(hold.sharpe)+' benchmark'],['Orders',base.orders,b.fee+' bp per order']].map(r=>'<div><small>'+r[0]+'</small><b>'+r[1]+'</b><small>'+r[2]+'</small></div>').join('');
+ $('legend').textContent=b.window+'-day moving average';draw();
+ $('compare').innerHTML=table(['Period','Return','Drawdown','Sharpe','Orders'],[['Early rule',b.early],['Early hold',b.earlyhold],['Test rule',base],['Test hold',hold]].map(([k,v])=>[k,pc(v.ret),pc(v.dd),fmt(v.sharpe),v.orders]));
+ $('method').textContent='After warm-up the early period starts on '+b.warm+'. The first '+b.split+'% of eligible returns (rounded down) form the early period. Both periods use the same fixed rule. No training or optimization is performed.';
+ $('probes').innerHTML=table(['Assumption','Trial','Return change'],Object.entries(b.probes).flatMap(([k,a])=>a.map(x=>[k,x.setting,pp(x.delta)])));
+ let r=b.review;$('details').innerHTML='';
+ $('status').textContent=r?r.model:'Baseline only';$('focus').textContent=r?({WINDOW:'Moving average sensitivity',COST:'Trading cost sensitivity',DELAY:'Execution delay sensitivity'})[r.choice]:'AI stress test';
+ $('intro').textContent=r?'Qwen selected '+r.choice+' for '+r.grid.length+' runs. Python calculated the results.':'Run a review to let Qwen select a follow-up test using your question and the measured sensitivities.';
+ if(r){
+ let x=r.worst,advice={WINDOW:'Fix the window before testing a fresh period. Choosing the best row here would introduce selection bias.',COST:'Check actual fees and slippage against these cost levels before a new test.',DELAY:'Compare these delays with actual order timestamps before using this rule.'};
+ $('details').innerHTML='<div class="result"><div><h3>Lowest tested return</h3><p>'+pc(x.ret)+' at '+x.setting+' ('+pp(x.delta)+' versus the base case).</p><p class="note">'+advice[r.choice]+'</p><p>Largest downside probe or, if none, largest absolute change: <b>'+r.reference+'</b>. '+(r.agrees?'The model selected the same factor.':'The model selected another factor. Review the question and probe table.')+'</p></div><div class="scroll">'+table(['Trial','Return','Change','Drawdown'],r.grid.map(v=>[v.setting,pc(v.ret),pp(v.delta),pc(v.dd)]))+'</div></div><details><summary>Model prompt and decision</summary><pre id="trace"></pre></details>';
+ $('trace').textContent=r.prompt+'\n\nQwen: '+r.choice;
+ }
+}
+async function run(ai){
+ if(busy)return;busy=true;$('msg').textContent='';$('go').textContent=ai?'Running local Qwen…':'Calculating…';
+ document.querySelectorAll('input,textarea,button').forEach(e=>e.disabled=true);
+ try{
+ const a={window:+$('win').value,fee:+$('fee').value,split:+$('split').value,csv:raw,brief:$('brief').value};
+ let res=await fetch(ai?'/review':'/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(a)}),b=await res.json();if(!res.ok)throw Error(b.error);show(b);
+ if(ai)$('review').scrollIntoView({behavior:'smooth',block:'center'})
+ }catch(e){$('msg').textContent=e.message;window.scrollTo(0,0)}
+ finally{busy=false;$('go').textContent='Run AI stress test';document.querySelectorAll('input,textarea,button').forEach(e=>e.disabled=false);$('daily').disabled=$('json').disabled=!current}
+}
+function stale(){ $('tip').hidden=true; $('details').innerHTML='';$('msg').textContent='Settings changed. Run the stress test to refresh the results.';$('daily').disabled=$('json').disabled=true;current=null;$('overview').hidden=$('review').hidden=$('probes').parentElement.hidden=true}
+$('form').oninput=()=>{$('pct').textContent=$('split').value+'%';stale()};
+$('form').onsubmit=e=>{e.preventDefault();run(true)};
+$('file').onchange=async e=>{let f=e.target.files[0];if(!f)return;stale();$('source').textContent=f.name;$('count').textContent='';e.target.value='';if(f.size>2500000){raw='';$('msg').textContent='Maximum CSV size is 2.5 MB.';return}raw='';try{raw=await f.text();run(false)}catch{$('msg').textContent='Could not read CSV.'}};
+document.querySelector('.upload').onkeydown=e=>{if(e.key==='Enter')$('file').click()};
+$('reset').onclick=e=>{e.preventDefault();if(busy)return;raw=null;$('form').reset();$('pct').textContent='70%';$('source').textContent='S&P 500 · 2016–2025';run(false)};
+function save(name,data,type){let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([data],{type}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}
+$('json').onclick=()=>save('SignalCheck.json',JSON.stringify({...current,source:$('source').textContent},null,2),'application/json');
+$('daily').onclick=()=>save('SignalCheck.csv','Date,Strategy,BuyHold\n'+current.dates.map((d,i)=>[d,current.base.curve[i],current.hold.curve[i]].join(',')).join('\n'),'text/csv');
+window.onresize=draw;run(false);
+</script></html>
