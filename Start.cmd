@@ -1,4 +1,8 @@
 @echo off
 cd /d "%~dp0"
-runtime\python.exe -B -X utf8 app.py
+if exist "runtime\python.exe" (
+    runtime\python.exe -B -X utf8 app.py
+) else (
+    python -B -X utf8 app.py
+)
 if errorlevel 1 pause
