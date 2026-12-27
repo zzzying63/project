@@ -1,4 +1,4 @@
-# SignalCheck 3.0 · 90 秒录屏讲稿
+# SignalCheck 3.1 · 90 秒录屏讲稿
 
 录制前打开 Start.cmd，使用默认 SPY、Adjusted close、100 天 SMA、单边 5 基点。建议浏览器最大化。右上角可以切换中英文。F 键隐藏设置和导出，再按一次恢复。不要在录屏中展示密钥。以下数字只对应默认历史样本。
 
@@ -14,17 +14,17 @@
 
 **镜头**　退出演示模式，指向右下角的 Price basis。切换至 Close，再恢复 Adjusted close。
 
-“同样的 SPY、同样的日期和费率，只看原始价格，买入持有收益约 135%。用计入分红调整的价格，约为 207%。所以我们统一信号和收益的价格口径。”
+“同样的 SPY、同样的日期和费率，只看原始价格，买入持有收益约 754%。用计入分红调整的价格，约为 1,232%。所以我们统一信号和收益的价格口径。”
 
-“On the same dates, buy and hold returned about 135 percent on raw closes and 207 percent on adjusted closes. We use one price basis for both signals and returns.”
+“On the same dates, buy and hold returned about 754 percent on raw closes and 1,232 percent on adjusted closes. We use one price basis for both signals and returns.”
 
 ## 38–66 秒　Validation 滚动前向验证
 
 **镜头**　保持 Fixed，点击 Inspect weakest block，指向左边训练评分和右边测试结果。
 
-“我们用过去 504 个交易日的净收益选出夏普比率最高的窗口，再锁定 126 个交易日。这里训练期选出 60 天，下一轮实际亏损约 6.96%，固定策略同期持有现金。滚动策略虽然赢了 27 轮中的 15 轮，累计仍落后约 10.30 个百分点。”
+“我们用过去 504 个交易日的净收益选出夏普比率最高的窗口，再锁定 126 个交易日。这里训练期选出 60 天，接下来的收益是 8.17%，固定策略同期为 15.70%。滚动策略在 49 轮中赢了 22 轮，累计落后约 34.63 个百分点。”
 
-“We rank windows by net Sharpe over the previous 504 sessions, then lock the winner for 126 sessions. Here the 60-day rule lost about seven percent while the fixed strategy stayed in cash. Rolling selection won 15 of 27 blocks, yet finished 10.30 percentage points behind.”
+“We rank windows by net Sharpe over the previous 504 sessions, then lock the winner for 126 sessions. The 60-day rule earned 8.17 percent compared with 15.70 percent for the fixed strategy. Rolling selection won 22 of 49 blocks and finished 34.63 percentage points behind.”
 
 ## 66–90 秒　AI stress test 与导出
 

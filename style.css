@@ -874,3 +874,28 @@ label select {
 .hero > div:first-child {
   min-width: 0;
 }
+
+#qualityAlert {
+  font-size: 14px;
+  background: #fff3d8;
+  color: #704318;
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-bottom: 15px;
+}
+#probeResult {
+  overflow-wrap: anywhere;
+  color: var(--accent);
+}
+#model {
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}
+.folds button {
+  min-width: 22px;
+}
+@media (max-width: 740px) {
+  .folds button {
+    min-width: 32px;
+  }
+}

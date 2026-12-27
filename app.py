@@ -6,6 +6,7 @@ import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from analysis_core import (
     providers,
+    check_model,
     DEEPSEEK_DEFAULT_MODEL,
     LOCAL_MODEL_NAME,
     ROOT,
@@ -31,7 +32,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header('X-Content-Type-Options', 'nosniff')
         self.send_header(
             'Content-Security-Policy',
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
+            "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'",
         )
         self.end_headers()
         self.wfile.write(data)
@@ -75,9 +76,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, dict(error='Local requests only.'))
         try:
             n = int(self.headers.get('Content-Length', '0'))
-            if not 0 < n < 3000000:
+            if not 0 < n < 5100000:
                 raise ValueError('Use a smaller CSV file.')
             a = json.loads(self.rfile.read(n))
+            if self.path == '/check-model':
+                return self.reply(200,check_model(a.get('engine','local'),a.get('api_key',''),a.get('model_name','')))
             dataset = a.get('dataset','spx') if a.get('csv') is None else 'custom'
             raw = DATA[dataset].read_bytes().decode('utf-8') if dataset!='custom' else a['csv']
             b, run = baseline(
@@ -92,6 +95,8 @@ class Handler(BaseHTTPRequestHandler):
             )
             b['dataset']=dataset
             if self.path == '/review':
+                if a.get('expected_sha256',b['sha256']) != b['sha256']:
+                    raise ValueError('Dataset changed. Reload before running the AI test.')
                 b['review'] = review(
                     b,
                     run,
@@ -119,7 +124,7 @@ if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1', int(os.getenv('SIGNAL_PORT', '0'))), Handler)
     address = '127.0.0.1:' + str(server.server_port)
     url = 'http://' + address
-    print('SignalCheck 3.0 is running at ' + url + '   Close this window to stop.', flush=True)
+    print('SignalCheck 3.1 is running at ' + url + '   Close this window to stop.', flush=True)
     if not os.getenv('SIGNAL_TEST'):
         webbrowser.open(url)
     try:

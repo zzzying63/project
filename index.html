@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>SignalCheck 3.0</title>
+    <title>SignalCheck 3.1</title>
     <link rel="icon" href="data:," />
     <link rel="stylesheet" href="/style.css" />
     <script defer src="/ui.js"></script>
@@ -22,7 +22,7 @@
               stroke-linecap="round"
               stroke-linejoin="round"
             /></svg
-          >SignalCheck <small>3.0</small>
+          >SignalCheck <small>3.1</small>
         </div>
         <nav>
           <button data-page="overview" data-cn="总览">Overview</button
@@ -67,6 +67,7 @@
           </button>
         </div>
       </div>
+      <div id="qualityAlert" hidden></div>
       <div id="notice" role="status" hidden></div>
       <section id="overview" hidden>
         <div id="metrics" class="card metrics"></div>
@@ -206,7 +207,7 @@
             <option value="local">Local Qwen · Offline</option>
             <option value="deepseek">DeepSeek</option>
             <option value="openai">OpenAI</option>
-            <option value="ollama">Ollama · Local server</option>
+            <option value="ollama">Local API · Ollama / llama.cpp</option>
             <option value="compatible">OpenAI-compatible API</option>
           </select></label
         >
@@ -217,7 +218,11 @@
           >API key<input type="password" id="api_key" autocomplete="off" maxlength="512"
         /></label>
         <p id="providerText"></p>
-        <button class="solid wide" data-cn="选择模型">Use model</button>
+        <p id="probeResult" role="status"></p>
+        <div class="between">
+          <button type="button" id="probe" class="border" data-cn="测试连接">Test model</button
+          ><button class="solid" data-cn="选择模型">Use model</button>
+        </div>
       </form>
     </dialog>
     <dialog id="export">

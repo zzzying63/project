@@ -132,7 +132,13 @@ function render() {
       : titles()[['overview', 'validation', 'stress'].indexOf(page)];
   $('sources').disabled = $('exports').disabled = !b;
   $('meta').textContent = $('overline').textContent = '';
+  $('qualityAlert').hidden = true;
   if (!b) return;
+  const q = b.quality;
+  if (q.missing || q.non_session || q.large_moves || q.coverage !== 'full') {
+    $('qualityAlert').hidden = false;
+    $('qualityAlert').textContent = qualityText();
+  }
   $('basis').value = b.basis;
   $('basis').disabled = b.available.length === 1;
   for (const opt of $('basis').options) opt.disabled = !b.available.includes(opt.value);
@@ -281,7 +287,7 @@ function chart() {
     W = svg.clientWidth,
     H = svg.clientHeight;
   if (!W || !H) return;
-  const L = 51,
+  const L = 55,
     R = W - 15,
     T = 16,
     B = H - 33,
@@ -418,6 +424,7 @@ function foldTable() {
       ...(w ? [names()[0]] : []),
       names()[1],
       names()[2],
+      ...(w ? [en('vs. fixed', '相对固定')] : []),
       en('vs. hold', '相对持有'),
     ],
     (w?.folds || b.periods).map((f) => [
@@ -427,6 +434,7 @@ function foldTable() {
       ...(w ? [pct(f.ret)] : []),
       pct(w ? f.fixed : f.ret),
       pct(f.hold),
+      ...(w ? [diff(f.ret - f.fixed)] : []),
       diff(f.excess),
     ]),
   );
@@ -636,7 +644,9 @@ function stress() {
   if (!r) return;
   const a = r.report;
   $('audit').innerHTML =
-    '<div class="card"><div class="between"><h2>' +
+    '<div class="card"><small>' +
+    esc(execution(r)) +
+    '</small><div class="between"><h2>' +
     axis(r.choice) +
     ' · ' +
     r.grid.length +
@@ -749,6 +759,9 @@ function fields() {
   $('schedule').hidden = !walk;
   $('splitLabel').hidden = walk;
   $('fastLabel').hidden = $('rule').value !== 'dual_sma';
+  $('fast_window').disabled = $('fastLabel').hidden;
+  $('split').disabled = walk;
+  if (walk && !$('split').validity.valid) $('split').value = config.split;
   $('configHint').textContent = walk
     ? en(
         'Re-select the lookback using past returns only. 1 bp = 0.01%.',
@@ -767,6 +780,13 @@ $('settingsForm').onsubmit = (e) => {
   config = Object.fromEntries(
     Object.keys(defaults).map((k) => [k, typeof defaults[k] === 'number' ? +$(k).value : $(k).value]),
   );
+  if (
+    $('fast_window').disabled &&
+    (config.fast_window < 5 || config.fast_window > 100 || !Number.isInteger(config.fast_window))
+  )
+    config.fast_window = 20;
+  if ($('split').disabled && (config.split < 50 || config.split > 80 || !Number.isInteger(config.split)))
+    config.split = 70;
   $('settings').close();
   loadData(b?.basis || 'auto');
 };
@@ -788,6 +808,10 @@ async function request(url, data) {
 const params = (basis) => ({ ...config, dataset, csv: dataset === 'custom' ? fileText : null, basis });
 async function loadData(basis = 'auto') {
   const id = ++seq;
+  if (dataset === 'custom' && fileText === null) {
+    error(en('Select a valid CSV first.', '请先选择有效的 CSV。'));
+    return;
+  }
   b = null;
   resetAI();
   fold = 0;
@@ -813,7 +837,7 @@ $('basis').onchange = () => loadData($('basis').value);
 $('dataset').onchange = () => {
   const v = $('dataset').value;
   if (v === 'custom') {
-    $('dataset').value = dataset === 'custom' ? 'loaded' : dataset;
+    $('dataset').value = dataset === 'custom' ? (fileText === null ? 'custom' : 'loaded') : dataset;
     $('file').value = '';
     $('file').click();
     return;
@@ -825,6 +849,11 @@ $('file').onchange = async () => {
   const f = $('file').files[0];
   if (!f) return;
   const ticket = ++seq;
+  fileText = null;
+  fileName = '';
+  dataset = 'custom';
+  $('dataset').querySelector('[value="loaded"]')?.remove();
+  $('dataset').value = 'custom';
   b = null;
   resetAI();
   render();
@@ -843,6 +872,7 @@ $('file').onchange = async () => {
   } catch (e) {
     if (ticket === seq) {
       $('basis').disabled = true;
+      $('dataset').selectedIndex = -1;
       error(e.message);
     }
   }
@@ -854,7 +884,12 @@ $('run').onclick = async () => {
   aiBusy = true;
   stress();
   try {
-    const result = await request('/review', { ...params(b.basis), ...provider, brief: $('brief').value });
+    const result = await request('/review', {
+      expected_sha256: b.sha256,
+      ...params(b.basis),
+      ...provider,
+      brief: $('brief').value,
+    });
     if (token !== aiSeq) return;
     if (result.sha256 !== b.sha256) throw Error('Dataset changed. Reload.');
     b.review = result.review;
@@ -868,7 +903,58 @@ $('run').onclick = async () => {
     }
   }
 };
+function execution(r) {
+  const v = r.execution;
+  return (
+    r.model +
+    ' · ' +
+    v.calls +
+    en(' model call(s)', ' 次模型调用') +
+    ' · ' +
+    (v.elapsed_ms / 1000).toFixed(2) +
+    ' s · ' +
+    {
+      python: en('Python summary', 'Python 摘要'),
+      python_fallback: en('Python fallback', '模型报告未通过，已用 Python 摘要'),
+      model: en('Model commentary · verify against the grid', '模型解读 · 请核对实算结果'),
+    }[v.summary]
+  );
+}
+let probeID = 0;
+function cancelProbe() {
+  probeID++;
+  $('probeResult').textContent = '';
+  $('probe').disabled = false;
+}
+$('model_name').oninput = $('api_key').oninput = cancelProbe;
+$('probe').onclick = async () => {
+  const ticket = ++probeID;
+  $('probe').disabled = true;
+  $('probeResult').textContent = en('Running a test question…', '正在发送测试问题…');
+  try {
+    const v = await request('/check-model', {
+      engine: $('engine').value,
+      model_name: $('model_name').value,
+      api_key: $('api_key').value,
+    });
+    if (ticket === probeID)
+      $('probeResult').textContent =
+        (v.matched ? en('Passed', '测试通过') : en('Connected, unexpected answer', '已连接，但回答不符预期')) +
+        ' · ' +
+        v.model +
+        ' · ' +
+        v.choice +
+        ' · ' +
+        (v.elapsed_ms / 1000).toFixed(2) +
+        ' s';
+  } catch (e) {
+    if (ticket === probeID) $('probeResult').textContent = e.message;
+  } finally {
+    if (ticket === probeID) $('probe').disabled = false;
+  }
+};
 function modelFields() {
+  cancelProbe();
   const id = $('engine').value,
     v = statusInfo.providers[id],
     local = id === 'local',
@@ -889,8 +975,8 @@ function modelFields() {
       : en('Use the full ZIP to enable local inference.', '请使用完整 ZIP 启用本地推理。')
     : ollama
       ? en(
-          'Requires Ollama running locally with this model installed. No API key is sent.',
-          '请先启动本机 Ollama 并安装对应模型。不会发送 API 密钥。',
+          'Start a local Chat Completions server with the selected model. No API key is sent.',
+          '请先在本机启动 Ollama 或 llama.cpp 并加载模型，不会发送密钥。',
         )
       : !v.configured
         ? en(
@@ -900,6 +986,13 @@ function modelFields() {
         : en('Sends your question and summary statistics to ', '问题和统计摘要将发送至 ') +
           v.host +
           en('. Two calls may incur charges. CSV rows stay local.', '。两次调用可能收费，不上传逐日数据。');
+  if (!local && ollama) $('providerText').textContent += ' ' + v.host;
+  if (!local && !ollama)
+    $('providerText').textContent += en(
+      ' Test model makes one separate request, which may cost money.',
+      ' 测试连接会单独调用一次，可能收费。',
+    );
+  $('probe').disabled = !local && !v.configured;
   $('modelsForm').querySelector('.solid').disabled = !local && !v.configured;
 }
 $('engine').onchange = modelFields;
@@ -912,13 +1005,49 @@ $('model').onclick = () => {
 };
 $('modelsForm').onsubmit = (e) => {
   e.preventDefault();
+  if ($('engine').value !== 'local' && !$('model_name').value.trim()) {
+    $('model_name').value = statusInfo.providers[$('engine').value].model;
+    if (!$('model_name').value.trim()) {
+      $('probeResult').textContent = en('Enter a model ID.', '请输入模型名称。');
+      return;
+    }
+  }
   provider = { engine: $('engine').value, model_name: $('model_name').value, api_key: $('api_key').value };
   $('models').close();
   resetAI();
 };
 $('models').onclose = () => {
+  cancelProbe();
   $('api_key').value = '';
 };
+function qualityText() {
+  const q = b.quality;
+  const examples = q.missing_examples.concat(q.non_session_examples, q.move_examples).slice(0, 4);
+  return (
+    en('US calendar check', '美股交易日核对') +
+    ' · ' +
+    q.checked +
+    '/' +
+    b.count +
+    en(' rows checked', ' 行已核对') +
+    ' · ' +
+    q.missing +
+    en(' missing', ' 个缺失交易日') +
+    ' · ' +
+    q.non_session +
+    en(' off-calendar', ' 个非交易日') +
+    ' · ' +
+    q.large_moves +
+    en(' moves ≥25%', ' 次涨跌幅 ≥25%') +
+    (examples.length ? ' (' + examples.join(', ') + ')' : '') +
+    (q.dividend_events == null
+      ? ''
+      : ' · ' + q.dividend_events + en(' recorded distributions', ' 次分红记录')) +
+    (b.dataset === 'custom'
+      ? en('. US sessions are a reference only. No rows filled.', '。按美股日历提示，未自动补行。')
+      : '')
+  );
+}
 function dataDescription() {
   return b.dataset === 'custom'
     ? en(
@@ -928,8 +1057,8 @@ function dataDescription() {
     : b.dataset === 'spx'
       ? en('Cboe SPX · Price index. Dividends excluded.', 'Cboe SPX 价格指数，不含股息。')
       : en(
-          'QuantStart QSTrader archive · Adj Close includes distribution adjustments. Close excludes cash distributions. This is a historical snapshot, not a live feed.',
-          'QuantStart QSTrader 历史数据。复权价包含分红调整，原始收盘价不计现金分红。仅为历史样本。',
+          'ETF series rebased to 100 from historical prices and distributions. Adjusted includes dividends. Close is price only. Snapshot through 2026-12-24.',
+          'ETF 按历史价格和分红计算，以首日为 100。复权序列计入分红，价格序列不含分红。快照截至 2026-12-24。',
         );
 }
 function limits() {
@@ -951,6 +1080,8 @@ $('sources').onclick = () => {
     b.dates.at(-1) +
     '<br>' +
     dataDescription() +
+    '</p><p>' +
+    qualityText() +
     '</p><p>' +
     methodology() +
     '</p><p>' +
@@ -979,9 +1110,10 @@ function report() {
     r = b.review,
     a = r?.report;
   return [
-    '# SignalCheck 3.0 · ' + symbol(),
+    '# SignalCheck 3.1 · ' + symbol(),
     dates() + ' · ' + basisName(b.basis) + ' · ' + ruleText() + ' · ' + b.fee + ' bp',
     dataDescription(),
+    qualityText(),
     methodology(),
     limits(),
     ...series().map(
@@ -1010,6 +1142,7 @@ function report() {
     ...(a
       ? [
           '## ' + r.model + ' · ' + r.choice + ' · ' + a.source,
+          execution(r),
           r.brief,
           r.warning,
           a.verdict,
@@ -1045,7 +1178,7 @@ function exportHtml() {
   svg.removeAttribute('id');
   svg.setAttribute('width', '100%');
   const html =
-    '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SignalCheck 3.0</title><style>body{font:15px/1.55 Segoe UI,sans-serif;color:#15323b;max-width:1040px;margin:3% auto;padding:0 3%}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}table{font-size:13px;border-collapse:collapse;width:100%}.scroll{overflow:auto}td,th{text-align:right;white-space:nowrap;padding:6px;border-bottom:1px solid #ddd}td:first-child,th:first-child{text-align:left}h1,h2,.selected{color:#007864}svg{max-height:470px;break-inside:avoid}tr{break-inside:avoid}button{display:none}</style><h1>SignalCheck 3.0 · ' +
+    '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SignalCheck 3.1</title><style>body{font:15px/1.55 Segoe UI,sans-serif;color:#15323b;max-width:1040px;margin:3% auto;padding:0 3%}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}table{font-size:13px;border-collapse:collapse;width:100%}.scroll{overflow:auto}td,th{text-align:right;white-space:nowrap;padding:6px;border-bottom:1px solid #ddd}td:first-child,th:first-child{text-align:left}h1,h2,.selected{color:#007864}svg{max-height:470px;break-inside:avoid}tr{break-inside:avoid}button{display:none}</style><h1>SignalCheck 3.1 · ' +
     esc(symbol()) +
     '</h1><pre>' +
     esc(report().split('\n\n').slice(1).join('\n\n')) +
@@ -1086,11 +1219,33 @@ $('exports').onclick = () => {
           csvData([
             [
               'Date',
+              'SignalDate',
+              'PriceBasis',
+              'SelectedLevel',
+              'DividendPerShare',
+              'NextDate',
+              ...series().flatMap((s) => {
+                const n = ['Rolling', 'Fixed', 'Hold'][s.k];
+                return [n + 'PositionToNext', n + 'Order', n + 'FeeBp'];
+              }),
               ...series()
                 .flatMap((s) => ['Rolling', 'Fixed', 'Hold'][s.k])
                 .flatMap((n) => [n, n + 'DD_pct']),
             ],
-            ...b.dates.map((d, i) => [d, ...series().flatMap((s) => [s.v.curve[i], s.v.dd_curve[i]])]),
+            ...b.dates.map((d, i) => [
+              d,
+              i === b.dates.length - 1 ? '' : b.dates[i - 1] || b.previous_signal_date,
+              b.basis,
+              b.prices[i],
+              b.dividends?.[i] ?? '',
+              b.dates[i + 1] || '',
+              ...series().flatMap((s) => {
+                let pos = s.v.position[i],
+                  last = s.v.position[i - 1] || 0;
+                return pos === undefined ? ['', '', ''] : [pos, pos - last, Math.abs(pos - last) * b.fee];
+              }),
+              ...series().flatMap((s) => [s.v.curve[i], s.v.dd_curve[i]]),
+            ]),
           ]),
           'daily.csv',
           'text/csv',
@@ -1115,6 +1270,7 @@ $('exports').onclick = () => {
                     'Fixed_pct',
                     'Hold_pct',
                     'ExcessVsHold_pp',
+                    'ExcessVsFixed_pp',
                     ...w.candidates.map((v) => 'Sharpe_' + v),
                   ],
                   ...w.folds.map((f) => [
@@ -1129,6 +1285,7 @@ $('exports').onclick = () => {
                     f.fixed,
                     f.hold,
                     f.excess,
+                    f.ret - f.fixed,
                     ...f.trials.map((v) => v.sharpe),
                   ]),
                 ]),

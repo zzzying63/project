@@ -12,7 +12,7 @@ AGG = (ROOT/'data/AGG.csv').read_text(encoding='utf-8')
 
 class Validation(unittest.TestCase):
     def test_etf_reference(self):
-        for raw, count, folds, target in [(SPY,4025,27,64.48),(AGG,2307,14,12.75)]:
+        for raw, count, folds, target in [(SPY,6786,49,419.14),(AGG,5848,42,39.44)]:
             b,_ = baseline(raw,mode='walk')
             self.assertEqual((b['count'],len(b['walk']['folds']),b['basis']),(count,folds,'adjusted'))
             self.assertAlmostEqual(b['walk']['result']['ret'],target,places=2)
@@ -42,7 +42,7 @@ class Validation(unittest.TestCase):
             ref,_=baseline('\n'.join(data),mode='walk',rule=rule)
             f=ref['walk']['folds'][1]
             # Mutate every close from the first execution day of fold 2 onward.
-            changed = [r if r[:10]<f['start'] or r.startswith('Date') else r[:10]+',142,142' for r in data]
+            changed = [r if r[:10]<f['start'] or r.startswith('Date') else r[:10]+',142,142,0' for r in data]
             alt,_=baseline('\n'.join(changed),mode='walk',rule=rule)
             self.assertEqual(alt['walk']['folds'][1]['trials'], f['trials'])
             self.assertEqual(alt['walk']['folds'][1]['window'],f['window'])
@@ -121,4 +121,3 @@ class Providers(unittest.TestCase):
         for url in ('http://example.com','https://key@example.com','https://example.com?key=foo'):
             with self.assertRaises(ValueError):
                 _call_deepseek_chat('x',[],base_url=url)
-

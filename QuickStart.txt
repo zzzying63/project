@@ -1,7 +1,7 @@
-SignalCheck 3.0 · Windows 10/11 x64
+SignalCheck 3.1 · Windows 10/11 x64
 
 1. 将完整 ZIP 解压到本地文件夹，双击 Start.cmd。运行期间保留命令行窗口。
-2. 点击右上角“中文”。默认载入 SPY 复权价并完成 27 轮滚动前向验证。
+2. 点击右上角“中文”。默认载入 SPY 复权价并完成 49 轮滚动前向验证。
 3. 在“验证明细”中点击任意轮次，查看训练期评分和之后的真实样本外表现。
 4. 在“AI 压力测试”中点击“运行 AI 测试”。本地 Qwen 选择试验方向，Python 计算结果和摘要。
 5. 按 F 切换演示模式，按 Esc 退出。退出演示模式后可导出 HTML、CSV、Markdown 和 JSON。
@@ -9,7 +9,8 @@ SignalCheck 3.0 · Windows 10/11 x64
 
 默认流程不用联网、安装 Python 或输入密钥。若页面未弹出，请复制窗口中的 http://127.0.0.1 地址。
 仅在提示缺少 MSVCP140.dll 或 VCRUNTIME140.dll 时，才需使用 support 中的微软运行库安装包。
-历史样本仅作课程演示。SPY 和 AGG 的复权样本截至 2015 年，SPX 不含股息，截至 2025 年。
+历史样本仅作课程演示。三个样本均截至 2026-12-24。ETF 价格序列以 100 为基准，SPX 不含股息。
+点击 AI 模型按钮，选择“测试连接”可发送一道测试题。在线服务可能收费。
 可导入包含 Date、Close 和/或 Adj Close 的 UTF-8 CSV。导入后请先确认选择的价格口径。
 
 Extract the entire release, double-click Start.cmd and keep the console open.

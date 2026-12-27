@@ -11,7 +11,7 @@ from analysis_core import (
     simulate,
 )
 
-RAW = SAMPLE.read_text(encoding='utf-8')
+RAW = '\n'.join(row for row in SAMPLE.read_text(encoding='utf-8').splitlines() if row.startswith('Date') or row[:4]<='2025')
 
 
 class Core(unittest.TestCase):
@@ -173,5 +173,6 @@ class Core(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    from test_audit import Audit
     from test_walk import Validation, Providers
     unittest.main(argv=sys.argv[:1], verbosity=2)
