@@ -1,0 +1,176 @@
+name: Verify and publish existing 3.1.0 draft
+on:
+  push:
+    branches: [release-package-3-1-0]
+    paths: ['.github/workflows/release-3-1-0.yml']
+permissions:
+  contents: write
+concurrency:
+  group: signalcheck-release-3-1-0
+  cancel-in-progress: false
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: a47e8609b341fb72d8a9847715826c8a6380120c
+          persist-credentials: false
+      - name: Fetch exact existing archives
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir pack
+          gh api repos/zzzying63/project/releases/assets/952007898 -H 'Accept: application/octet-stream' > pack/old.zip
+          gh api repos/zzzying63/project/releases/assets/952106509 -H 'Accept: application/octet-stream' > pack/part31.prefix
+          gh api repos/zzzying63/project/releases/assets/952106921 -H 'Accept: application/octet-stream' > pack/part31.suffix
+      - name: Reconstruct and verify expected hash, archive and source
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import collections, hashlib, pathlib, shutil, struct, subprocess, zipfile, os, stat
+          P=pathlib.Path("pack")
+          prefix=P/"part31.prefix"; suffix=P/"part31.suffix"; old=P/"old.zip"
+          out=P/"SignalCheck-3.1.0-Windows-x64.zip"
+          EXPECTED="2c2755b98be9dc2aa599b30df16a75c41cadbc749be66a4dedeb008e37dc9a0b"
+          def sha_file(path):
+              with path.open("rb") as f: return hashlib.file_digest(f,"sha256").hexdigest()
+          for path, expected in [(old,"8e78abb9b5697345a232a8542d1071789a96810aa1eaf48a4b02d15f164277d8"),(prefix,"ea4ca53fd695d5708d5049e7516494c62aa0d79e4264eaad90b97311127deba3"),(suffix,"38bc1bc3d6b5d21e31b5013dc47870b00fa94869464823774c191e421b231d15")]:
+              assert sha_file(path)==expected, f"SHA mismatch for {path.name}"
+          data=suffix.read_bytes()
+          pos=data.rfind(b"PK\x05\x06")
+          assert pos>=0 and pos+22+struct.unpack_from("<H",data,pos+20)[0]==len(data)
+          offset=struct.unpack_from("<I",data,pos+16)[0]
+          if offset==0xffffffff:
+              p=data.rfind(b"PK\x06\x06",0,pos)
+              assert p>=0
+              offset=struct.unpack_from("<Q",data,p+48)[0]
+          with zipfile.ZipFile(suffix) as z, zipfile.ZipFile(old) as oz:
+              shift=offset-z.start_dir
+              left=prefix.stat().st_size; middle=shift-left
+              assert middle>0
+              oc={x.filename:x for x in oz.infolist()}
+              candidates=collections.Counter()
+              for n in z.infolist():
+                  absolute=n.header_offset+shift
+                  o=oc.get(n.filename)
+                  if left<=absolute<shift and o and (n.CRC,n.compress_size,n.file_size,n.compress_type)==(o.CRC,o.compress_size,o.file_size,o.compress_type):
+                      start=left+o.header_offset-absolute
+                      if 0<=start and start+middle<=old.stat().st_size: candidates[start]+=1
+              candidates[0]+=0 # fallback only if plausible; bound number of tested offsets
+              print("Middle length:",middle,"Candidate offsets:",candidates.most_common(8))
+              matched=False
+              for start, count in candidates.most_common(8):
+                  if start+middle>old.stat().st_size: continue
+                  with out.open("wb") as dst:
+                      with prefix.open("rb") as src: shutil.copyfileobj(src,dst,1024*1024)
+                      with old.open("rb") as src:
+                          src.seek(start); remaining=middle
+                          while remaining:
+                              block=src.read(min(4*1024*1024,remaining)); assert block
+                              dst.write(block); remaining-=len(block)
+                      with suffix.open("rb") as src: shutil.copyfileobj(src,dst,1024*1024)
+                  if sha_file(out)==EXPECTED:
+                      matched=True; break
+              assert matched, "Could not reconstruct the original SHA; draft must remain unpublished."
+          print("Complete ZIP SHA verified:",EXPECTED,"bytes:",out.stat().st_size)
+          dest=P/"extracted"
+          dest.mkdir()
+          with zipfile.ZipFile(out) as z:
+              assert not z.testzip(),"ZIP CRC failure"
+              for m in z.infolist():
+                  path=pathlib.PurePosixPath(m.filename.replace("\\","/"))
+                  assert not path.is_absolute() and ".." not in path.parts and ":" not in m.filename and not stat.S_ISLNK(m.external_attr>>16), "Unsafe archive member"
+              z.extractall(dest)
+          starts=list(dest.rglob("Start.cmd"))
+          assert len(starts)==1, starts
+          root=starts[0].parent
+          required=["Audit.md","Demo.md","QuickStart.txt","README.md","analysis_core.py","app.py","data/AGG.csv","data/LICENSE-calendar.txt","data/SPX_2016_2026.csv","data/SPY.csv","data/US_market_closures.txt","examples/overview31.png","index.html","style.css","test_audit.py","test_core.py","test_walk.py","ui.js","Start.cmd","SelfTest.cmd","LICENSE-Qwen.txt"]
+          for name in required:
+              rel=root/name
+              git=subprocess.check_output(["git","show","HEAD:"+name])
+              actual=rel.read_bytes()
+              if rel.suffix.lower() in {".txt",".md",".py",".csv",".html",".css",".js",".cmd"}:
+                  git=git.replace(b"\r\n",b"\n");actual=actual.replace(b"\r\n",b"\n")
+              assert actual==git, "Release/source mismatch: "+name
+          assert (root/"runtime"/"python.exe").is_file(), "Missing embedded runtime"
+          (P/"root.txt").write_text(str(root.resolve()),encoding="utf-8")
+          print("Archive CRC, path safety, 21 source/data files, embedded runtime verified")
+          
+          PY
+      - name: Test Windows release entry points and real embedded Qwen
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import json, os, pathlib, subprocess, time, urllib.request
+          P=pathlib.Path("pack"); root=pathlib.Path((P/"root.txt").read_text().strip())
+          env=os.environ.copy(); env["SIGNAL_TEST"]="1"; env["SIGNAL_PORT"]="18765"
+          assert "GH_TOKEN" not in env
+          python=root/"runtime"/"python.exe"
+          subprocess.run([str(python),"-B","-X","utf8","test_core.py","--model"],cwd=root,env=env,timeout=1800,check=True)
+          print("Packaged tests with embedded model passed.")
+          p=subprocess.Popen(["cmd.exe","/d","/c","Start.cmd"],cwd=root,env=env,stdout=subprocess.DEVNULL,stderr=subprocess.STDOUT)
+          try:
+              base="http://127.0.0.1:18765"
+              for i in range(90):
+                  try:
+                      status=json.load(urllib.request.urlopen(base+"/status",timeout=2)); break
+                  except Exception:
+                      if p.poll() is not None: raise RuntimeError("App start failed")
+                      time.sleep(1)
+              else: raise RuntimeError("No local app")
+              assert status["local_available"], status
+              assert urllib.request.urlopen(base+"/").status==200
+              for ds, count in [("spy",6786),("agg",5848),("spx",2761)]:
+                  data=urllib.request.urlopen(base+"/"+ds+".csv").read().decode()
+                  lines=data.strip().splitlines(); assert len(lines)==count+1 and lines[-1].startswith("2026-12-24"), ds
+              params=dict(dataset="spy",mode="walk",window=100,fee=5,split=0.7,train=504,step=126,rule="sma",basis="auto")
+              req=urllib.request.Request(base+"/run",data=json.dumps(params).encode(),headers={"Content-Type":"application/json"})
+              answer=json.load(urllib.request.urlopen(req,timeout=120))
+              assert answer["dataset"]=="spy" and not answer.get("error")
+              print("Packaged Start.cmd, local runtime, dataset dates/counts, walk-forward /run verified")
+          finally:
+              subprocess.run(["taskkill","/PID",str(p.pid),"/T","/F"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
+          
+          PY
+      - name: Publish only verified full archive to existing draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=zzzying63/project
+          draft=499521488
+          commit=a47e8609b341fb72d8a9847715826c8a6380120c
+          previous=7402402befd3714071875d693a16d5574bef1102
+          hash=sha256:2c2755b98be9dc2aa599b30df16a75c41cadbc749be66a4dedeb008e37dc9a0b
+          path=pack/SignalCheck-3.1.0-Windows-x64.zip
+          name=SignalCheck-3.1.0-Windows-x64.zip
+          size=$(python -c "import pathlib;print(pathlib.Path('$path').stat().st_size)")
+          gh api "repos/$repo/releases/$draft" --jq '.draft and .tag_name=="v3.1.0" and .target_commitish=="a47e8609b341fb72d8a9847715826c8a6380120c" and ([.assets[].id]|sort)==[952106509,952106921]' | grep -qx true
+          main=$(gh api "repos/$repo/git/ref/heads/main" --jq .object.sha)
+          test "$main" = "$previous"
+          compare=$(gh api "repos/$repo/compare/$previous...$commit" --jq .status)
+          test "$compare" = ahead
+          before=$(gh api "repos/$repo/releases" --jq '[.[]|select(.draft==false)|[.id,.tag_name,[.assets[]|[.id,.name,.digest]]]]|sort')
+          gh release upload v3.1.0 "$path" --repo "$repo"
+          full=$(gh api "repos/$repo/releases/$draft" --jq ".assets[]|select(.name==\"$name\" and .digest==\"$hash\" and .size==$size and .state==\"uploaded\")|.id")
+          test -n "$full"
+          echo "Full archive verified by GitHub digest and size"
+          gh api --method PATCH "repos/$repo/git/refs/heads/main" -f sha="$commit" -F force=false --jq .object.sha | grep -qx "$commit"
+          # Remove only known draft intermediate assets after the full asset has been verified.
+          for partial in 952106509 952106921; do
+            gh api --method DELETE "repos/$repo/releases/assets/$partial"
+          done
+          gh api "repos/$repo/releases/$draft" --jq '.draft and (.assets|length==1)' | grep -qx true
+          gh api --method PATCH "repos/$repo/releases/$draft" -F draft=false -f tag_name=v3.1.0 -f target_commitish="$commit" --jq .html_url
+          gh api "repos/$repo/git/ref/tags/v3.1.0" --jq .object.sha | grep -qx "$commit"
+          gh api "repos/$repo/releases/$draft" --jq '.draft==false and .tag_name=="v3.1.0" and (.assets|length==1)' | grep -qx true
+          after=$(gh api "repos/$repo/releases" --jq '[.[]|select(.draft==false and .tag_name!="v3.1.0")|[.id,.tag_name,[.assets[]|[.id,.name,.digest]]]]|sort')
+          test "$before" = "$after"
+          echo "Released v3.1.0; all earlier public release IDs/tags/assets unchanged."
