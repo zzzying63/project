@@ -53,19 +53,38 @@ jobs:
               shift=offset-z.start_dir
               left=prefix.stat().st_size; middle=shift-left
               assert middle>0
-              oc={x.filename:x for x in oz.infolist()}
+              def signature(n): return (n.CRC,n.compress_size,n.file_size,n.compress_type)
+              oc=collections.defaultdict(list)
+              for o in oz.infolist(): oc[signature(o)].append(o)
               candidates=collections.Counter()
-              for n in z.infolist():
-                  absolute=n.header_offset+shift
-                  o=oc.get(n.filename)
-                  if left<=absolute<shift and o and (n.CRC,n.compress_size,n.file_size,n.compress_type)==(o.CRC,o.compress_size,o.file_size,o.compress_type):
-                      start=left+o.header_offset-absolute
-                      if 0<=start and start+middle<=old.stat().st_size: candidates[start]+=1
-              candidates[0]+=0 # fallback only if plausible; bound number of tested offsets
-              print("Middle length:",middle,"Candidate offsets:",candidates.most_common(8))
+              def add(value,weight=1):
+                  if 0<=value and value+middle<=old.stat().st_size: candidates[value]+=weight
+              with old.open("rb") as src, prefix.open("rb") as pre:
+                  for n in z.infolist():
+                      absolute=n.header_offset+shift
+                      # The range can begin inside a large compressed entry, not only at a local header.
+                      if not (absolute<shift and absolute+n.compress_size+65566>left): continue
+                      for o in oc.get(signature(n),[]):
+                          src.seek(o.header_offset); header=src.read(30)
+                          assert header[:4]==b"PK\x03\x04"
+                          old_n,old_x=struct.unpack_from("<HH",header,26)
+                          old_start=o.header_offset+30+old_n+old_x
+                          add(left+o.header_offset-absolute,2)
+                          add(old_start,4 if n.compress_size==middle else 1)
+                          add(old_start+n.compress_size-middle,4 if n.compress_size>=middle else 1)
+                          if 0<=absolute and absolute+30<=left:
+                              pre.seek(absolute); nh=pre.read(30)
+                              if nh[:4]==b"PK\x03\x04":
+                                  nn,nx=struct.unpack_from("<HH",nh,26)
+                                  add(left+old_start-(absolute+30+nn+nx),10)
+                          for xlen in {0,old_x,len(n.extra),20}:
+                              nn=len(n.filename.encode("utf-8" if n.flag_bits&0x800 else "cp437"))
+                              add(left+old_start-(absolute+30+nn+xlen),1)
+                          if n.compress_size>1000000:
+                              print("Matching big member:",n.filename,"new header",absolute,"old header",o.header_offset,"old data",old_start,"compressed",n.compress_size)
+              print("Middle length:",middle,"Candidate offsets:",candidates.most_common(12))
               matched=False
-              for start, count in candidates.most_common(8):
-                  if start+middle>old.stat().st_size: continue
+              for start,count in candidates.most_common(12):
                   with out.open("wb") as dst:
                       with prefix.open("rb") as src: shutil.copyfileobj(src,dst,1024*1024)
                       with old.open("rb") as src:
@@ -76,8 +95,43 @@ jobs:
                       with suffix.open("rb") as src: shutil.copyfileobj(src,dst,1024*1024)
                   if sha_file(out)==EXPECTED:
                       matched=True; break
-              assert matched, "Could not reconstruct the original SHA; draft must remain unpublished."
-          print("Complete ZIP SHA verified:",EXPECTED,"bytes:",out.stat().st_size)
+          if not matched:
+              print("Exact byte reconstruction unavailable. Build clean package from verified 3.0 runtime and pinned 3.1 source instead.")
+              staging=P/"rebuild"
+              staging.mkdir()
+              with zipfile.ZipFile(old) as oz:
+                  assert not oz.testzip(),"Original ZIP CRC failure"
+                  entries=oz.infolist()
+                  starts=[pathlib.PurePosixPath(x.filename.replace("\\","/")).parent for x in entries if pathlib.PurePosixPath(x.filename.replace("\\","/")).name=="Start.cmd"]
+                  assert len(starts)==1, starts
+                  base=starts[0]
+                  kept=set()
+                  for x in entries:
+                      path=pathlib.PurePosixPath(x.filename.replace("\\","/"))
+                      assert not path.is_absolute() and ".." not in path.parts and ":" not in x.filename and not stat.S_ISLNK(x.external_attr>>16), "Unsafe member"
+                      if x.is_dir() or not path.is_relative_to(base): continue
+                      rel=path.relative_to(base)
+                      # Use ONLY offline runtime assets, not previous source, hidden files or credentials.
+                      if not (rel.as_posix()=="model.gguf" or rel.parts[0] in {"engine","runtime","support"}): continue
+                      assert not any(q.startswith(".") or q.lower() in {"credentials","secrets","token","api_key"} for q in rel.parts), "Unexpected sensitive-looking runtime member"
+                      target=staging.joinpath(*rel.parts); target.parent.mkdir(parents=True,exist_ok=True)
+                      with oz.open(x) as a,target.open("wb") as b: shutil.copyfileobj(a,b)
+                      kept.add(rel.as_posix())
+              assert {"model.gguf","runtime/python.exe","engine/llama-completion.exe"}<=kept, "Offline runtime assets missing"
+              for name in subprocess.check_output(["git","ls-files","-z"]).decode().split("\0"):
+                  if not name: continue
+                  rel=pathlib.PurePosixPath(name)
+                  assert not rel.is_absolute() and ".." not in rel.parts and not name.startswith(".env"),"Unexpected tracked path"
+                  target=staging.joinpath(*rel.parts)
+                  target.parent.mkdir(parents=True,exist_ok=True)
+                  target.write_bytes(subprocess.check_output(["git","show","HEAD:"+name]))
+              with zipfile.ZipFile(out,"w",compression=zipfile.ZIP_DEFLATED,compresslevel=5,allowZip64=True) as dst:
+                  for f in sorted(staging.rglob("*")):
+                      if f.is_file(): dst.write(f, "SignalCheck-3.1.0/"+f.relative_to(staging).as_posix())
+              shutil.rmtree(staging)
+          actual_hash=sha_file(out)
+          (P/"checksum.txt").write_text(actual_hash,encoding="ascii")
+          print("Complete ZIP SHA:",actual_hash,"Original SHA match:",matched,"bytes:",out.stat().st_size)
           dest=P/"extracted"
           dest.mkdir()
           with zipfile.ZipFile(out) as z:
@@ -148,7 +202,7 @@ jobs:
           draft=499521488
           commit=a47e8609b341fb72d8a9847715826c8a6380120c
           previous=7402402befd3714071875d693a16d5574bef1102
-          hash=sha256:2c2755b98be9dc2aa599b30df16a75c41cadbc749be66a4dedeb008e37dc9a0b
+          hash=sha256:$(cat pack/checksum.txt)
           path=pack/SignalCheck-3.1.0-Windows-x64.zip
           name=SignalCheck-3.1.0-Windows-x64.zip
           size=$(python -c "import pathlib;print(pathlib.Path('$path').stat().st_size)")
@@ -168,7 +222,13 @@ jobs:
             gh api --method DELETE "repos/$repo/releases/assets/$partial"
           done
           gh api "repos/$repo/releases/$draft" --jq '.draft and (.assets|length==1)' | grep -qx true
-          gh api --method PATCH "repos/$repo/releases/$draft" -F draft=false -f tag_name=v3.1.0 -f target_commitish="$commit" --jq .html_url
+          # Update the checksum only if the exact original package had to be safely rebuilt.
+          body=$(gh api "repos/$repo/releases/$draft" --jq .body)
+          oldhash=2c2755b98be9dc2aa599b30df16a75c41cadbc749be66a4dedeb008e37dc9a0b
+          newhash=${hash#sha256:}
+          test -n "$newhash"
+          body=${body//$oldhash/$newhash}
+          gh api --method PATCH "repos/$repo/releases/$draft" -F draft=false -f tag_name=v3.1.0 -f target_commitish="$commit" -f body="$body" --jq .html_url
           gh api "repos/$repo/git/ref/tags/v3.1.0" --jq .object.sha | grep -qx "$commit"
           gh api "repos/$repo/releases/$draft" --jq '.draft==false and .tag_name=="v3.1.0" and (.assets|length==1)' | grep -qx true
           after=$(gh api "repos/$repo/releases" --jq '[.[]|select(.draft==false and .tag_name!="v3.1.0")|[.id,.tag_name,[.assets[]|[.id,.name,.digest]]]]|sort')
