@@ -1,3 +1,5 @@
+> 历史档案 · 这里保留最初的课程要求、设计思路和当时的验收数字。文中的旧数据与演示文件见 [v1.0.0 快照](https://github.com/zzzying63/project/tree/v1.0.0)。使用当前版本请看[快速开始](../../QuickStart.txt)。
+
 # SignalCheck 项目大纲、验收要求与完整提示词
 
 **英文题目**　SignalCheck: How robust is a moving average strategy?  

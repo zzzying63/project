@@ -21,6 +21,20 @@ from analysis_core import (
 DATA = {'spy': ROOT/'data/SPY.csv', 'agg': ROOT/'data/AGG.csv', 'spx': SAMPLE}
 
 
+def input_data(request):
+    raw = request.get('csv')
+    if raw is not None:
+        if not isinstance(raw, str) or not raw.strip():
+            raise ValueError('Select a non-empty UTF-8 CSV file.')
+        return 'custom', raw
+    dataset = request.get('dataset', 'spx')
+    if dataset == 'custom':
+        raise ValueError('Select a CSV file before using custom data.')
+    if not isinstance(dataset, str) or dataset not in DATA:
+        raise ValueError('Unknown dataset. Choose spy, agg, spx, or import a CSV.')
+    return dataset, DATA[dataset].read_bytes().decode('utf-8')
+
+
 class Handler(BaseHTTPRequestHandler):
     def reply(self, status, data, mime='application/json; charset=utf-8'):
         if not isinstance(data, bytes):
@@ -81,10 +95,7 @@ class Handler(BaseHTTPRequestHandler):
             a = json.loads(self.rfile.read(n))
             if self.path == '/check-model':
                 return self.reply(200,check_model(a.get('engine','local'),a.get('api_key',''),a.get('model_name','')))
-            dataset = a.get('dataset','spx') if a.get('csv') is None else 'custom'
-            if dataset != 'custom' and dataset not in DATA:
-                raise ValueError('Unknown dataset. Choose spy, agg, spx, or import a CSV.')
-            raw = DATA[dataset].read_bytes().decode('utf-8') if dataset!='custom' else a['csv']
+            dataset, raw = input_data(a)
             b, run = baseline(
                 raw,
                 mode=a.get('mode','fixed'), train=a.get('train',504), step=a.get('step',126),

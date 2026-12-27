@@ -33,7 +33,7 @@ The rolling strategy beat the fixed rule in 22 of 49 blocks but finished 34.63 p
 
 [3.1 audit and sources](../Audit.md) · The two ETF columns are derived performance indices starting at 100, not execution quotes. The price series scales the close by the first close. For the adjusted index each daily multiplier is the close divided by the previous close less the per-share cash distribution on the ex-date. Reinvestment is an approximation. Dividend is evidence only. The app never adds distributions to adjusted prices a second time. SPX excludes dividends. All data are offline historical snapshots. There is no automatic refresh.
 
-For your own data, import an ascending UTF-8 CSV with unique Date values (YYYY-MM-DD) and positive Close and/or Adj Close values. Adjusted Close and Adj_Close are recognized. The default uses adjusted prices when available, for signals, returns and benchmark together. Do not add cash dividends again. Confirm your provider's adjustment convention. A maximum of 20,000 observations and 2.5 MB applies. Short samples can use shorter windows or single split.
+For your own data, import an ascending UTF-8 CSV with unique Date values (YYYY-MM-DD) and positive Close and/or Adj Close values. Adjusted Close and Adj_Close are recognized. The default uses adjusted prices when available, for signals, returns and benchmark together. Do not add cash dividends again. Confirm your provider's adjustment convention. A maximum of 20,000 observations and 2.5 MB applies. Short samples can use shorter windows or single split. The optional Dividend column records cash per share. Use zero on non-distribution dates. It never converts Close into Adj Close. Calendar checks cover US sessions in 2000–2026 only.
 
 ## AI options
 
@@ -50,6 +50,10 @@ Use **Test model** for one real routing request with a preset question and no po
 ## Development
 
 With Python 3.12 run `python -B -X utf8 app.py`. No third-party Python packages are required. Source users need model.gguf and the engine folder from the release for offline inference. Run `python -B -X utf8 test_core.py` and add `--model` to test actual Qwen inference. The Windows bundle includes `SelfTest.cmd`. Provider contract tests use fixtures. No paid online requests are needed.
+
+To check the interface on Windows with Edge, Node.js and Playwright installed, run `node tests/ui.cjs` from the source directory. This test holds simulated model responses while editing inputs. Run the packaged self-test separately for real inference.
+
+To try current source changes with the bundled runtime, extract a fresh copy of the [v3.1.0 Windows ZIP](https://github.com/zzzying63/project/releases/tag/v3.1.0) in a new folder. Copy the contents of the [main source archive](https://github.com/zzzying63/project/archive/refs/heads/main.zip) from inside `project-main` over the files beside `Start.cmd` in that copy. Keep `runtime`, `engine`, `support` and `model.gguf`. Run `SelfTest.cmd` and then `Start.cmd`. This creates a local working copy with newer changes. The original release remains available.
 
 The full package includes [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF), [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171), [CPython 3.12.10 embedded x64](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) and the optional Microsoft Visual C++ Redistributable. License files accompany the corresponding components.
 

@@ -11,6 +11,7 @@ import http.client
 import json
 import math
 import os
+import re
 import subprocess
 import threading
 import time
@@ -846,6 +847,23 @@ def check_model(engine, api_key='', model_name=''):
                 elapsed_ms=round(1000*(time.monotonic()-start)))
 
 
+class ImpossibleLoss(ValueError):
+    """A model reported losing more than the invested capital."""
+
+
+def check_loss_claims(report):
+    # Conservative sanity check. It cannot verify arbitrary model prose.
+    loss = re.compile(
+        r'(?:\b(?:loss of|lost|losses of|declined by|dropped by)\s*|(?:亏损|损失|下跌)(?:了|达)?\s*)'
+        r'[+−-]?(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d+))?\s*[%％]', re.I)
+    fields = [report['verdict'], report['overfitting_assessment'], report['limitations'],
+              *report['key_vulnerabilities'], *report['parameter_recommendations']]
+    for text in fields:
+        for whole, fraction in loss.findall(text):
+            if float(whole.replace(',', '') + '.' + fraction) > 100:
+                raise ImpossibleLoss('Impossible long-only loss.')
+
+
 def review(b, run, brief='', engine='auto', api_key='', model_name='', base_url=None):
     """Run LLM-driven stress test selection + quantitative audit report.
     Engines: local, deepseek, openai, ollama, compatible.
@@ -857,6 +875,7 @@ def review(b, run, brief='', engine='auto', api_key='', model_name='', base_url=
     audit_prompt = None
     audit_raw = None
     warning = ''
+    warning_code = ''
 
     if chosen_engine in providers():
         label, eff_base, eff_key, eff_model = model_settings(chosen_engine,api_key,model_name,base_url)
@@ -886,14 +905,14 @@ def review(b, run, brief='', engine='auto', api_key='', model_name='', base_url=
             report, audit_prompt, audit_raw = _deepseek_audit_report(
                 eff_key, eff_model, eff_base, b, brief, choice, grid, worst, route_rationale
             )
-            # LLM text can invert the sign even if the magnitude was copied correctly.
-            import re
-            for field in (report['verdict'],report['overfitting_assessment']):
-                for match in re.finditer(r'\b(?:loss of|lost|losses of|declined by|dropped by)\s*\+?(\d+(?:\.\d+)?)%',field,re.I):
-                    if float(match.group(1))>100:
-                        raise ValueError('Impossible long-only loss.')
-        except (ValueError, OSError):
-            warning = f'{label} stage 2 failed validation or was unavailable. Python generated the summary from the completed trials.'
+            check_loss_claims(report)
+        except (ValueError, OSError) as exc:
+            if isinstance(exc, ImpossibleLoss):
+                warning_code = 'impossible_loss'
+                warning = 'The model claimed a loss above 100%. Python summarized the actual trials instead.'
+            else:
+                warning_code = 'invalid_summary'
+                warning = f'{label} stage 2 failed validation or was unavailable. Python generated the summary from the completed trials.'
             report = _build_deterministic_report(b, choice, grid, worst)
             audit_prompt, audit_raw = 'No validated report', warning
         full_prompt_trace = (
@@ -923,7 +942,7 @@ def review(b, run, brief='', engine='auto', api_key='', model_name='', base_url=
                        summary='python' if chosen_engine=='local' else ('python_fallback' if warning else 'model'),
                        elapsed_ms=round(1000*(time.monotonic()-start))),
         brief=brief,
-        warning=warning,
+        warning=warning, warning_code=warning_code,
         ranking_basis='largest loss' if any(x['delta'] < 0 for a in b['probes'].values() for x in a) else 'largest absolute change',
         engine=chosen_engine,
         prompt=prompt,

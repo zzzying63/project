@@ -459,8 +459,9 @@ function methodology() {
           ' 天中选出窗口。下一轮锁定参数，跨期持仓连续。',
       )
     : en(
-        'One fixed rule, split chronologically after warm-up. The blocks below describe the same continuous test.',
-        '按时间划分早期和测试期。下方分段来自同一连续回测，未重新选参。',
+        'After warm-up, reserve the first ' + b.split + '% for the early period. Test from ' +
+          b.dates[0] + ' without changing the rule.',
+        '预热后，前 ' + b.split + '% 为早期区间。从 ' + b.dates[0] + ' 起连续测试，期间不重新选参。',
       );
 }
 function validation() {
@@ -615,7 +616,9 @@ function stress() {
   const r = b.review;
   $('model').textContent =
     (provider.engine === 'local'
-      ? en('Local Qwen · Offline', '本地 Qwen · 离线')
+      ? statusInfo.local_available
+        ? en('Local Qwen · Offline', '本地 Qwen · 离线')
+        : en('Qwen unavailable · Choose model', '缺少本地 Qwen · 选择模型')
       : statusInfo.providers[provider.engine].label + ' · ' + provider.model_name) + '  ▾';
   $('aiScope').textContent =
     en(
@@ -625,7 +628,7 @@ function stress() {
   $('questions').innerHTML = labels()
     .map((x, i) => '<button class="' + (question === i ? 'on' : '') + '" data-q="' + i + '">' + x + '</button>')
     .join('');
-  $('run').disabled = aiBusy;
+  $('run').disabled = aiBusy || (provider.engine === 'local' && !statusInfo.local_available);
   $('run').textContent = aiBusy ? en('Testing…', '测试中…') : en('Run AI test', '运行 AI 测试');
   $('checks').innerHTML = table(
     [en('Test', '测试'), en('Change', '变动'), en('vs. fixed', '相对固定策略')],
@@ -643,6 +646,7 @@ function stress() {
   $('audit').innerHTML = '';
   if (!r) return;
   const a = r.report;
+  $('aiState').textContent = reviewWarning(r);
   $('audit').innerHTML =
     '<div class="card"><small>' +
     esc(execution(r)) +
@@ -717,8 +721,8 @@ document.onclick = (e) => {
   if (t.classList.contains('x')) t.closest('dialog').close();
 };
 function resetAI() {
+  // Invalidate the response without unlocking a request still in progress.
   aiSeq++;
-  aiBusy = false;
   $('aiState').textContent = '';
   if (b) {
     delete b.review;
@@ -788,9 +792,9 @@ $('settingsForm').onsubmit = (e) => {
   if ($('split').disabled && (config.split < 50 || config.split > 80 || !Number.isInteger(config.split)))
     config.split = 70;
   $('settings').close();
-  loadData(b?.basis || 'auto');
+  loadData(chosenBasis);
 };
-let dataset = 'spy';
+let dataset = 'spy', chosenBasis = 'auto';
 function error(msg) {
   $('notice').textContent = msg;
   $('notice').hidden = !msg;
@@ -808,6 +812,7 @@ async function request(url, data) {
 const params = (basis) => ({ ...config, dataset, csv: dataset === 'custom' ? fileText : null, basis });
 async function loadData(basis = 'auto') {
   const id = ++seq;
+  chosenBasis = basis;
   if (dataset === 'custom' && fileText === null) {
     error(en('Select a valid CSV first.', '请先选择有效的 CSV。'));
     return;
@@ -822,6 +827,7 @@ async function loadData(basis = 'auto') {
   try {
     const v = await request('/run', params(basis));
     if (id !== seq) return;
+    chosenBasis = v.basis;
     b = v;
     error('');
     render();
@@ -893,16 +899,19 @@ $('run').onclick = async () => {
     if (token !== aiSeq) return;
     if (result.sha256 !== b.sha256) throw Error('Dataset changed. Reload.');
     b.review = result.review;
-    $('aiState').textContent = b.review.warning || '';
   } catch (e) {
     if (token === aiSeq) $('aiState').textContent = e.message;
   } finally {
-    if (token === aiSeq) {
-      aiBusy = false;
-      stress();
-    }
+    aiBusy = false;
+    if (b && page === 'stress') stress();
   }
 };
+function reviewWarning(r) {
+  if (!cn || !r.warning) return r.warning || '';
+  return r.warning_code === 'impossible_loss'
+    ? '模型声称亏损超过 100%，与本次策略不符。已改用 Python 汇总实际测试结果。'
+    : '模型摘要不可用或未通过检查。已改用 Python 汇总实际测试结果。';
+}
 function execution(r) {
   const v = r.execution;
   return (
@@ -920,14 +929,20 @@ function execution(r) {
     }[v.summary]
   );
 }
-let probeID = 0;
+let probeID = 0, probing = false;
+function modelUnavailable() {
+  const id = $('engine').value;
+  return id === 'local' ? !statusInfo.local_available : !statusInfo.providers[id].configured;
+}
 function cancelProbe() {
   probeID++;
   $('probeResult').textContent = '';
-  $('probe').disabled = false;
+  $('probe').disabled = probing || modelUnavailable();
 }
 $('model_name').oninput = $('api_key').oninput = cancelProbe;
 $('probe').onclick = async () => {
+  if (probing || modelUnavailable()) return;
+  probing = true;
   const ticket = ++probeID;
   $('probe').disabled = true;
   $('probeResult').textContent = en('Running a test question…', '正在发送测试问题…');
@@ -950,7 +965,8 @@ $('probe').onclick = async () => {
   } catch (e) {
     if (ticket === probeID) $('probeResult').textContent = e.message;
   } finally {
-    if (ticket === probeID) $('probe').disabled = false;
+    probing = false;
+    $('probe').disabled = modelUnavailable();
   }
 };
 function modelFields() {
@@ -992,8 +1008,7 @@ function modelFields() {
       ' Test model makes one separate request, which may cost money.',
       ' 测试连接会单独调用一次，可能收费。',
     );
-  $('probe').disabled = !local && !v.configured;
-  $('modelsForm').querySelector('.solid').disabled = !local && !v.configured;
+  $('modelsForm').querySelector('.solid').disabled = modelUnavailable();
 }
 $('engine').onchange = modelFields;
 $('model').onclick = () => {
@@ -1031,11 +1046,11 @@ function qualityText() {
     b.count +
     en(' rows checked', ' 行已核对') +
     ' · ' +
-    q.missing +
-    en(' missing', ' 个缺失交易日') +
-    ' · ' +
-    q.non_session +
-    en(' off-calendar', ' 个非交易日') +
+    (q.coverage === 'none'
+      ? en('Outside the 2000–2026 calendar. Missing sessions unknown', '超出 2000–2026 年日历范围，无法判断缺日')
+      : (q.coverage === 'partial' ? en('Within 2000–2026 only · ', '仅统计 2000–2026 年 · ') : '') +
+        q.missing + en(' missing', ' 个缺失交易日') + ' · ' +
+        q.non_session + en(' off-calendar', ' 个非交易日')) +
     ' · ' +
     q.large_moves +
     en(' moves ≥25%', ' 次涨跌幅 ≥25%') +
@@ -1057,8 +1072,8 @@ function dataDescription() {
     : b.dataset === 'spx'
       ? en('Cboe SPX · Price index. Dividends excluded.', 'Cboe SPX 价格指数，不含股息。')
       : en(
-          'ETF series rebased to 100 from historical prices and distributions. Adjusted includes dividends. Close is price only. Snapshot through 2026-12-24.',
-          'ETF 按历史价格和分红计算，以首日为 100。复权序列计入分红，价格序列不含分红。快照截至 2026-12-24。',
+          'ETF series rebased to 100 from historical prices and distributions. Adjusted includes dividends. Close is price only. Snapshot through ' + b.dates.at(-1) + '.',
+          'ETF 按历史价格和分红计算，以首日为 100。复权序列计入分红，价格序列不含分红。快照截至 ' + b.dates.at(-1) + '。',
         );
 }
 function limits() {
@@ -1144,7 +1159,7 @@ function report() {
           '## ' + r.model + ' · ' + r.choice + ' · ' + a.source,
           execution(r),
           r.brief,
-          r.warning,
+          reviewWarning(r),
           a.verdict,
           a.overfitting_assessment,
           ...a.key_vulnerabilities,

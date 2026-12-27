@@ -7,12 +7,50 @@ from unittest.mock import patch
 from pathlib import Path
 
 import analysis_core as core
+from app import input_data
 
 def sample(name='SPY'):
     return (core.ROOT/'data'/(name+'.csv')).read_text(encoding='utf-8')
 
 
 class Audit(unittest.TestCase):
+    def test_dataset_selection(self):
+        self.assertEqual(input_data({})[0], 'spx')
+        self.assertEqual(input_data({'dataset': 'agg', 'csv': None})[0], 'agg')
+        raw = 'Date,Close\n2026-12-24,20'
+        self.assertEqual(input_data({'dataset': 'spy', 'csv': raw}), ('custom', raw))
+        for name in ('typo', [], None):
+            with self.assertRaisesRegex(ValueError, 'Unknown dataset'):
+                input_data({'dataset': name})
+        for raw in (None, '', ' ', 5):
+            with self.assertRaisesRegex(ValueError, 'CSV'):
+                input_data({'dataset': 'custom', 'csv': raw})
+
+    def test_impossible_loss_in_model_evidence(self):
+        b, run = core.baseline(sample(), mode='walk')
+        report = dict(overfitting_risk='High', verdict='Review complete.',
+                      overfitting_assessment='Sensitivity varies.', limitations='Historical.',
+                      key_vulnerabilities=['Costs', 'Lag', 'Window'],
+                      parameter_recommendations=['Check costs', 'Check lag', 'Check windows'])
+        for claim in ('A loss of 453.77%.', 'Lost 1,231.53 %', '亏损了 453.77％'):
+            report['key_vulnerabilities'][1] = claim
+            with patch('analysis_core._call_deepseek_chat',
+                       side_effect=['{"choice":"COST"}', json.dumps(report)]):
+                r = core.review(b, run, engine='openai', api_key='dummy')
+            self.assertEqual(r['warning_code'], 'impossible_loss')
+            self.assertEqual(r['execution']['summary'], 'python_fallback')
+            self.assertNotIn(claim, json.dumps(r, ensure_ascii=False))
+            self.assertEqual(len(r['grid']), 7)
+        report['key_vulnerabilities'][1] = 'Costs rose 200%. The strategy lost 10%.'
+        core.check_loss_claims(report)
+
+    def test_partial_calendar(self):
+        dates = ['1999-12-31', '2000-01-03', '2000-01-05']
+        q = core.inspect_calendar(dates, [1, 1, 1], None)
+        self.assertEqual((q['coverage'], q['checked']), ('partial', 2))
+        self.assertEqual(q['missing_examples'], ['2000-01-04'])
+        self.assertEqual(core.inspect_calendar(dates[:1], [1], None)['coverage'], 'none')
+
     def test_flat_fractional_prices_do_not_trade(self):
         for rule in core.RULES:
             for value in (0.1, 10.15, 100.05, 103.6):
