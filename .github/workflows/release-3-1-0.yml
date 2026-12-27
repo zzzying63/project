@@ -143,7 +143,7 @@ jobs:
           starts=list(dest.rglob("Start.cmd"))
           assert len(starts)==1, starts
           root=starts[0].parent
-          required=["Audit.md","Demo.md","QuickStart.txt","README.md","analysis_core.py","app.py","data/AGG.csv","data/LICENSE-calendar.txt","data/SPX_2016_2026.csv","data/SPY.csv","data/US_market_closures.txt","examples/overview31.png","index.html","style.css","test_audit.py","test_core.py","test_walk.py","ui.js","Start.cmd","SelfTest.cmd","LICENSE-Qwen.txt"]
+          required=["Audit.md","Demo.md","QuickStart.txt","README.md","analysis_core.py","app.py","data/AGG.csv","data/LICENSE-calendar.txt","data/SPX_2016_2026.csv","data/SPY.csv","data/US_market_closures.txt","index.html","style.css","test_audit.py","test_core.py","test_walk.py","ui.js","Start.cmd","SelfTest.cmd","LICENSE-Qwen.txt"]
           for name in required:
               rel=root/name
               git=subprocess.check_output(["git","show","HEAD:"+name])
@@ -151,9 +151,10 @@ jobs:
               if rel.suffix.lower() in {".txt",".md",".py",".csv",".html",".css",".js",".cmd"}:
                   git=git.replace(b"\r\n",b"\n");actual=actual.replace(b"\r\n",b"\n")
               assert actual==git, "Release/source mismatch: "+name
+          if not (root/"examples/overview31.png").is_file(): print("README screenshot lives in GitHub source; intentionally not a runtime requirement")
           assert (root/"runtime"/"python.exe").is_file(), "Missing embedded runtime"
           (P/"root.txt").write_text(str(root.resolve()),encoding="utf-8")
-          print("Archive CRC, path safety, 21 source/data files, embedded runtime verified")
+          print("Archive CRC, path safety, 20 source/data/license files, embedded runtime verified")
           
           PY
       - name: Test Windows release entry points and real embedded Qwen
