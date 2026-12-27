@@ -102,7 +102,7 @@ class Audit(unittest.TestCase):
                 core.check_model('ollama',model_name='installed')
 
     def test_no_cloud_fallback(self):
-        with patch('analysis_core.local_model_available',return_value=False), patch.dict(os.environ,{'DEEPSEEK_API_KEY':'dummy'}), patch('analysis_core._call_deepseek_chat',side_effect=AssertionError('unexpected cloud call')):
+        with patch('analysis_core.choose_local_qwen',side_effect=ValueError('Local model missing')), patch.dict(os.environ,{'DEEPSEEK_API_KEY':'dummy'}), patch('analysis_core._call_deepseek_chat',side_effect=AssertionError('unexpected cloud call')):
             b,run=core.baseline(sample())
             with self.assertRaises(ValueError):
                 core.review(b,run)
