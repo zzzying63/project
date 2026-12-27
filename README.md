@@ -1,6 +1,6 @@
 # SignalCheck
 
-用历史数据比较三种做法：固定用一条均线、定期用过去的数据重选均线，以及一直持有。你可以在相同日期、相同价格口径下，查看每种做法赚了多少、期间最多跌了多少。SignalCheck 不提供实时行情、交易信号或投资建议。
+用历史数据比较三种做法：固定用一条均线、定期用过去的数据重选均线，以及一直持有。你可以在相同日期、相同价格口径下，查看每种做法赚了多少、期间最多跌了多少。SignalCheck 不提供实时行情、实时交易信号或投资建议。
 
 **[下载 Windows x64 完整离线包（v3.1.0）](https://github.com/zzzying63/project/releases/download/v3.1.0/SignalCheck-3.1.0-Windows-x64.zip)** · [快速开始 / Quick start](QuickStart.txt) · [演示 / Walkthrough](Demo.md)
 
@@ -28,6 +28,6 @@ The published **v3.1.0** ZIP includes the local model and runtime. The source ar
 
 - [方法、数据口径、默认结果与开发者运行说明 / Methods, data, reference results and development](docs/Methods.md)
 - [v3.1 数据来源与审计记录 / Data sources and audit](Audit.md)
-- [历史发行版 / Previous releases](https://github.com/zzzying63/project/releases) · [旧版截图、导出样例和演示资料所在的历史快照 / Earlier examples and presentation materials](https://github.com/zzzying63/project/tree/v3.1.0)
+- [历史发行版 / Previous releases](https://github.com/zzzying63/project/releases) · [比较 v3.0 与 v3.1 的更改 / Compare v3.0 and v3.1](https://github.com/zzzying63/project/compare/v3.0.0...v3.1.0)
 
 The fixed and rolling rules can both lose money. Adjusted prices approximate reinvestment; actual fills, taxes, market impact and additional slippage are not modeled. Trying many settings on the same sample can make a rule look better than it is.
