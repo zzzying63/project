@@ -1,22 +1,20 @@
-SignalCheck 3.1 · Windows 10/11 x64
+SignalCheck | Windows 10/11 x64
 
-1. 将完整 ZIP 解压到本地文件夹，双击 Start.cmd。运行期间保留命令行窗口。
-2. 点击右上角“中文”。默认载入 SPY 复权价并完成 49 轮滚动前向验证。
-3. 在“验证明细”中点击任意轮次，查看训练期评分和之后的真实样本外表现。
-4. 在“AI 压力测试”中点击“运行 AI 测试”。本地 Qwen 选择试验方向，Python 计算结果和摘要。
-5. 按 F 切换演示模式，按 Esc 退出。退出演示模式后可导出 HTML、CSV、Markdown 和 JSON。
-6. 关闭命令行窗口停止程序。Demo.md 附中英文录制讲稿，SelfTest.cmd 可运行自检。
+1. 下载 v3.1.0 完整离线包，而不是 GitHub 自动生成的 Source code ZIP：
+   https://github.com/zzzying63/project/releases/tag/v3.1.0
+2. 把完整包解压到本地文件夹，然后双击 Start.cmd。保留命令行窗口。若浏览器未自动打开，请复制窗口中的 http://127.0.0.1 地址。关闭该窗口即可停止程序。
+3. 点击右上角「中文」。默认展示美国股票 ETF（SPY）的复权价回测。先看累计收益，再切换到回撤。在「验证明细」中点击一轮，比较当时的选择与随后的表现。
+4. 在「AI 压力测试」中选择一个问题，点击「运行 AI 测试」。本地 Qwen 选择要改变的条件，Python 计算固定策略的结果。首次运行请耐心等待。
+5. 使用「导出」保存 HTML、CSV、Markdown 或 JSON。F 可切换专注显示，Esc 退出；如果没看到导出按钮，先退出专注显示。分享导出文件前请检查问题和结果。
+6. 要导入自己的价格数据，请使用 UTF-8 CSV，包含 Date、Close 和/或 Adj Close。日期须唯一、升序（YYYY-MM-DD）。导入后请确认价格口径。
 
-默认流程不用联网、安装 Python 或输入密钥。若页面未弹出，请复制窗口中的 http://127.0.0.1 地址。
-仅在提示缺少 MSVCP140.dll 或 VCRUNTIME140.dll 时，才需使用 support 中的微软运行库安装包。
-历史样本仅作课程演示。三个样本均截至 2026-12-24。ETF 价格序列以 100 为基准，SPX 不含股息。
-点击 AI 模型按钮，选择“测试连接”可发送一道测试题。在线服务可能收费。
-可导入包含 Date、Close 和/或 Adj Close 的 UTF-8 CSV。导入后请先确认选择的价格口径。
+默认流程无需联网、安装 Python 或输入密钥。可选云端 AI 会收到问题和分析摘要并可能收费；不会上传逐日 CSV。内置样本截至 2026-12-24，不会自动更新。历史表现不预示未来结果。
+若提示缺少 MSVCP140.dll 或 VCRUNTIME140.dll，可使用完整包 support 文件夹中的微软运行库安装程序。运行 SelfTest.cmd 可检查本地引擎和计算结果。
 
-Extract the entire release, double-click Start.cmd and keep the console open.
-The default ETF analysis and Local Qwen work offline. Choose Validation to inspect
-the training scores for each block. Choose AI stress test and click Run AI test.
-Press F to toggle focus mode. See Demo.md for a short recording guide.
-If no browser opens, paste the local URL from the console into your browser.
-Run SelfTest.cmd to check the bundled engine. Close the console to stop.
-Optional cloud providers require your own key and may incur charges.
+English
+1. On Windows 10/11 x64, download the full release at the link above (not “Source code”). Extract the entire ZIP, double-click Start.cmd and keep its console open. If the browser does not open, paste the console's 127.0.0.1 address into your browser. Close the console to stop.
+2. In Overview, compare net return and drawdown. In Validation, select a block to see which moving average was chosen from earlier data and what happened next.
+3. In AI stress test, choose a question and click Run AI test. The bundled local Qwen selects an assumption; Python recalculates the fixed rule. Export an HTML report, CSV, Markdown or JSON. Press Esc to leave focus mode if Export is hidden.
+4. For custom data, use a UTF-8 CSV with ascending, unique Date values and positive Close or Adj Close prices. Confirm the price basis before comparing results.
+
+The default analysis works offline with no account or API key. Optional cloud providers may charge and receive your question and summarized evidence, not daily CSV rows. Samples are historical, not live prices or trading advice. See Demo.md for a guided example and run SelfTest.cmd to check the packaged model.

@@ -1,6 +1,6 @@
-# SignalCheck 3.1 · 90 秒录屏讲稿
+# SignalCheck 3.1 · 90 秒操作演示 / 90-second walkthrough
 
-录制前打开 Start.cmd，使用默认 SPY、Adjusted close、100 天 SMA、单边 5 基点。建议浏览器最大化。右上角可以切换中英文。F 键隐藏设置和导出，再按一次恢复。不要在录屏中展示密钥。以下数字只对应默认历史样本。
+开始前双击 Start.cmd，使用默认 SPY、Adjusted close、100 天 SMA、单边 5 基点。建议浏览器最大化。右上角可以切换中英文。F 键隐藏设置和导出，再按一次恢复。如果录屏或分享，请勿展示密钥。以下数字只对应默认历史样本。
 
 ## 0–20 秒　Overview 总览
 
@@ -30,7 +30,7 @@
 
 **镜头**　选择 Trading costs，点击 Run AI test。等待表格出现，最后导出 Offline report。
 
-“本地 Qwen 根据问题选取压力测试，Python 重算固定策略的每组交易成本，滚动验证结果保持不变。整个流程离线可用，老师可打开 HTML 报告查看图表，或下载 CSV 复核每次选参。”
+“本地 Qwen 根据问题选取压力测试，Python 重算固定策略的每组交易成本，滚动验证结果保持不变。整个流程离线可用。导出 HTML 后，对方不用安装程序也能打开图表。要复核每轮如何选参，可导出验证明细 CSV。”
 
 “Local Qwen selects the stress test. Python recalculates the fixed rule under different trading costs, leaving the rolling results intact. The demo runs offline. We can share the chart as HTML and inspect each selection in CSV.”
 
