@@ -82,6 +82,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == '/check-model':
                 return self.reply(200,check_model(a.get('engine','local'),a.get('api_key',''),a.get('model_name','')))
             dataset = a.get('dataset','spx') if a.get('csv') is None else 'custom'
+            if dataset != 'custom' and dataset not in DATA:
+                raise ValueError('Unknown dataset. Choose spy, agg, spx, or import a CSV.')
             raw = DATA[dataset].read_bytes().decode('utf-8') if dataset!='custom' else a['csv']
             b, run = baseline(
                 raw,

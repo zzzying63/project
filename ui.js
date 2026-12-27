@@ -1000,7 +1000,7 @@ $('model').onclick = () => {
   $('engine').value = provider.engine;
   modelFields();
   $('api_key').value = provider.api_key;
-  $('model_name').value = provider.model_name;
+  $('model_name').value = provider.model_name || statusInfo.providers[provider.engine]?.model || '';
   $('models').showModal();
 };
 $('modelsForm').onsubmit = (e) => {
@@ -1198,7 +1198,25 @@ function exportHtml() {
       ? '<h2>' +
         en('Fixed rule stress test', '固定策略压力测试') +
         '</h2>' +
-        $('audit').querySelector('.scroll').outerHTML
+        table(
+          [
+            en('Setting', '设置'),
+            en('Net return', '净收益'),
+            en('vs. fixed', '相对固定策略'),
+            en('Drawdown', '回撤'),
+            'Sharpe',
+            en('Orders', '订单'),
+          ],
+          b.review.grid.map((v) => [
+            setting(v.setting),
+            pct(v.ret),
+            diff(v.delta),
+            pct(v.dd),
+            num(v.sharpe),
+            v.orders,
+          ]),
+          b.review.grid.findIndex((v) => v.is_base),
+        )
       : '') +
     '</html>';
   dd = oldDD;

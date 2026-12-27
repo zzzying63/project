@@ -825,8 +825,19 @@ def check_model(engine, api_key='', model_name=''):
         choice = choose_local_qwen('Select one stress test for higher broker commissions. WINDOW = parameter, COST = fees, DELAY = execution lag. Answer one word only (WINDOW, COST or DELAY).')
     else:
         _, endpoint, key, model = model_settings(engine,api_key,model_name)
-        response = _call_deepseek_chat(key,[{'role':'user', 'content':
-            'Choose one stress test for higher commissions: WINDOW (parameter), COST (fees), DELAY (execution lag). Return only a JSON object with a choice field.'}],
+        response = _call_deepseek_chat(
+            key,
+            [
+                {'role': 'system', 'content': 'You classify quantitative backtest questions. Respond strictly with valid JSON.'},
+                {'role': 'user', 'content': (
+                    'Select the single stress-test category that answers the analyst question.\n'
+                    'WINDOW = moving average length or parameter choice\n'
+                    'COST = brokerage commissions, fees, or slippage\n'
+                    'DELAY = late execution or order arrival lag\n'
+                    'Analyst question: What if my broker charges higher commissions per trade?\n'
+                    'Return strictly a JSON object: {"choice": "WINDOW" | "COST" | "DELAY"}.'
+                )},
+            ],
             model=model,base_url=endpoint,max_tokens=180,json_mode=True)
         choice = str(_extract_json_block(response).get('choice','')).strip().upper()
     if choice not in ('WINDOW','COST','DELAY'):
