@@ -1,0 +1,25 @@
+SignalCheck 2.1   •   Windows 10/11 x64
+
+1. Extract the entire ZIP. Keep all folders together.
+2. Double-click Start.cmd and leave its console window open.
+3. The browser loads a sample automatically. Click Run AI stress test.
+   No internet, API key or account is required for Local Qwen.
+4. Click Broker Cost or Execution Lag and run again to compare the choices.
+   Use Daily CSV, Report (.md) or Export JSON to save the results.
+5. Close the console to stop the application.
+
+If the browser does not open, copy the http://127.0.0.1 URL in the console.
+If Windows reports a missing MSVCP140.dll or VCRUNTIME140.dll, the optional
+Microsoft Visual C++ x64 installer is included in support/vc_redist.x64.exe.
+SelfTest.cmd runs the bundled tests, including three local AI requests.
+The optional DeepSeek provider uses your own key and internet connection.
+
+中文快速开始
+
+完整解压后双击 Start.cmd，保留黑色窗口。网页自动打开并载入真实样本。
+保持 Local Qwen，点击 Run AI stress test 即可使用本地 AI。无需注册或联网。
+模型选择压力测试方向，Python 计算指标并生成离线摘要。不是自由聊天机器人。
+点击 Broker Cost 或 Execution Lag 再次运行，可测试其他研究问题。
+若浏览器没有自动打开，请复制控制台中的本机网址。关闭控制台即可停止服务。
+如系统提示缺少微软运行库，可使用 support 目录中的微软离线安装程序。
+双击 SelfTest.cmd 可自检。建议使用 8 GB 及以上内存，解压前预留 3 GB 磁盘。

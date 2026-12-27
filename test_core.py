@@ -99,6 +99,66 @@ class Core(unittest.TestCase):
         self.assertEqual(len(rep['key_vulnerabilities']), 3)
         self.assertEqual(len(rep['parameter_recommendations']), 3)
 
+    def test_net_win_rate_and_sortino(self):
+        # A 0.15% favorable move cannot pay two 0.10% fees.
+        a = simulate([1, 2, 1, 1.0015, 1], 2, 4, 2, 10)
+        self.assertEqual((a['trades'], a['orders'], a['win_rate']), (1, 2, 0.0))
+        self.assertLess(a['ret'], 0)
+        self.assertIsNotNone(a['sortino'])
+
+    def test_dual_probe_keeps_fast_window(self):
+        b, run = baseline(RAW, w=25, fast_w=24, rule='dual_sma')
+        self.assertEqual([x['setting'] for x in b['probes']['WINDOW']], ['30 days'])
+        self.assertTrue(all(int(x['setting'].split()[0])>24 for x in _run_grid(b,run,'WINDOW')))
+        with self.assertRaises(ValueError):
+            run(20)
+
+    def test_subperiods_chain(self):
+        import math
+        for rule in ('sma','ema','dual_sma'):
+            b,_ = baseline(RAW, rule=rule)
+            parts = b['periods']
+            self.assertEqual(sum(a['sessions'] for a in parts), len(b['dates'])-1)
+            for key, strategy in [('ret','base'),('hold','hold')]:
+                self.assertAlmostEqual(math.prod(1+a[key]/100 for a in parts), b[strategy]['curve'][-1])
+            self.assertEqual([x for x in b['comparisons'] if x['rule']==rule][0]['ret'], b['base']['ret'])
+
+    def test_flat_data_no_unearned_rating(self):
+        lines = [x.split(',')[0]+',100' for x in RAW.splitlines()[1:]]
+        b,_=baseline('Date,Close\n'+'\n'.join(lines))
+        self.assertIsNone(b['diagnostics']['robustness_score'])
+        self.assertEqual(b['diagnostics']['risk_tier'],'Unrated')
+
+    def test_api_stages(self):
+        import json
+        from unittest.mock import patch
+        b,run=baseline(RAW)
+        audit=dict(overfitting_risk='Moderate',verdict='Test verdict',overfitting_assessment='Check intervals.',
+                   key_vulnerabilities=['a','b','c'],parameter_recommendations=['a','b','c'], limitations='Only one index.')
+        with patch('analysis_core._call_deepseek_chat',side_effect=['{"choice":"COST","rationale":"Fees."}',json.dumps(audit)]) as mock:
+            res=review(b,run,engine='deepseek',api_key='local-test-only')
+        self.assertEqual(res['report']['source'],'deepseek_llm')
+        self.assertNotIn('local-test-only', json.dumps(res))
+        self.assertNotIn('Answer one word',mock.call_args_list[0].args[1][-1]['content'])
+        self.assertIn('continuous_test_subperiods',res['trace'])
+
+    def test_api_incomplete_report(self):
+        from unittest.mock import patch
+        b,run=baseline(RAW,fee=15)
+        with patch('analysis_core._call_deepseek_chat',side_effect=['{"choice":"COST"}','{}']):
+            r=review(b,run,engine='deepseek',api_key='local-test-only')
+        self.assertTrue(r['warning'])
+        self.assertEqual(r['report']['source'],'deterministic_synthesis')
+        self.assertEqual(len(r['grid']),7)
+        self.assertIn('15 to 65 bp',r['report']['parameter_recommendations'][0])
+
+    def test_lag_and_strict_dates(self):
+        with self.assertRaises(ValueError):
+            simulate([1,2,3,4,5],1,4,3,5)
+        with self.assertRaises(ValueError):
+            parse('Date,Close\n20260102,1')
+
+
     @unittest.skipUnless('--model' in sys.argv, 'Use --model to run inference')
     def test_llm(self):
         b, run = baseline(RAW)

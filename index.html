@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SignalCheck 2.0 • DeepSeek Quantitative Backtest Auditor</title>
+<title>SignalCheck 2.1 • Moving Average Lab</title>
 <style>
 :root{
   --navy:#0d2538;--navy-mid:#153852;--teal:#007966;--teal-bright:#009e84;--teal-soft:#e8f6f3;
@@ -97,6 +97,24 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
 @media(max-width:1180px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.audit-grid{grid-template-columns:1fr}}
 @media(max-width:860px){.layout{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media print{aside,button,.actions,header{display:none}.layout{display:block}section{break-inside:avoid}}
+[hidden]{display:none!important}
+.layout>* , .audit-grid>*, .row2>*{min-width:0}
+#peers,#partitions{margin:12px 0 8px}
+#peerNote,#blockCaption,#privacy{display:block;font-size:12px;color:var(--muted);margin-top:6px}
+#cursor{position:absolute;top:14px;bottom:19px;width:1px;background:#436779;pointer-events:none}
+#gridchart{min-width:410px}
+#quickRun{background:#006f5b}
+@media(max-width:860px){#quickRun{display:none}}
+#details{overflow-wrap:anywhere}
+.kpi{padding:10px;overflow-wrap:anywhere}
+.kpi b{font-size:clamp(17px,1.42vw,21px)}
+.kpi .badge{padding:1px 5px;font-size:11px}
+.qpill{width:auto}
+#go{background:#006f5b}
+tr.base-row td:first-child{box-shadow:inset 3px 0 0 var(--teal);padding-left:11px}
+@media(max-width:1420px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}.audit-grid{grid-template-columns:1fr}}
+@media(max-width:860px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.layout{grid-template-columns:minmax(0,1fr)}.hdr-meta .pill:last-child{display:none}}
+@media(max-width:560px){main{width:94%}section,aside{padding:14px}h1{font-size:23px}.actions{gap:5px}.actions button{padding:8px;font-size:12px}.kpi{padding:8px}.scroll table{min-width:540px}}
 </style>
 </head>
 <body>
@@ -104,11 +122,11 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
   <div class="wrap">
     <div class="brand">
       <strong>Signal<span>Check</span></strong>
-      <span class="ver">v2.0</span>
+      <span class="ver">v2.1</span>
     </div>
     <div class="hdr-meta">
       <span class="pill ok" id="engineBadge">Checking LLM engines…</span>
-      <span class="pill">Zero Look-Ahead · Deterministic Python Math</span>
+      <span class="pill">Next-close execution</span>
     </div>
   </div>
 </header>
@@ -116,12 +134,13 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
 <main>
   <div class="topbar">
     <div>
-      <h1>Quantitative Strategy Backtest &amp; Overfitting Auditor</h1>
-      <p>Evaluate moving-average rules against Buy &amp; Hold with deterministic stress testing and substantive LLM risk diagnosis.</p>
+      <h1>Moving average backtest</h1>
+      <p>Compare three rules on the same dates and ask which assumption matters most.</p>
     </div>
     <div class="actions">
+      <button id="quickRun" type="submit" form="form">Run AI stress test</button>
       <button class="secondary" id="daily" disabled>Daily CSV</button>
-      <button class="outline" id="mdreport" disabled>Audit Report (.md)</button>
+      <button class="outline" id="mdreport" disabled>Report (.md)</button>
       <button id="json" disabled>Export JSON</button>
     </div>
   </div>
@@ -130,7 +149,7 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
 
   <div class="layout">
     <aside>
-      <h2>1. Data &amp; Strategy Setup</h2>
+      <h2>1. Prices and strategy</h2>
       <span id="source">S&amp;P 500 · 2016–2025 (Cboe)</span>
       <small id="count"></small>
       <label for="file" class="upload" tabindex="0" style="margin-top:10px">Import daily CSV (Date, Close)</label>
@@ -144,9 +163,9 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
       <form id="form">
         <label for="rule">Strategy Rule</label>
         <select id="rule">
-          <option value="sma" selected>Price vs. Simple MA (Long / Cash)</option>
-          <option value="dual_sma">Dual SMA Crossover (Fast &gt; Slow)</option>
-          <option value="ema">Price vs. Exponential MA (Long / Cash)</option>
+          <option value="sma" selected>Price vs. SMA</option>
+          <option value="dual_sma">Dual SMA crossover</option>
+          <option value="ema">Price vs. EMA</option>
         </select>
 
         <div class="row2">
@@ -164,45 +183,45 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
           </div>
         </div>
 
-        <label for="split">Early / In-Sample Split &nbsp;<span id="pct" style="color:var(--teal)">70%</span></label>
+        <label for="split">Early period &nbsp;<span id="pct" style="color:var(--teal)">70%</span></label>
         <input id="split" type="range" min="50" max="80" step="5" value="70">
 
         <div class="engine-box">
-          <div class="flex"><strong style="font-size:13px;color:var(--navy)">2. LLM Audit Engine</strong><small id="engHint"></small></div>
+          <div class="flex"><strong style="font-size:13px;color:var(--navy)">2. AI engine</strong><small id="engHint"></small></div>
           <label for="engine">Provider</label>
           <select id="engine">
-            <option value="deepseek">DeepSeek API (Full 2-Stage Audit)</option>
-            <option value="local">Local Qwen2.5-1.5B (Offline Fallback)</option>
+            <option value="local" selected>Local Qwen · Offline</option>
+            <option value="deepseek">DeepSeek · Online</option>
           </select>
-          <div id="dsConfig">
+          <small id="privacy"></small><div id="dsConfig" hidden>
             <label for="apiKey">DeepSeek API Key <small id="envKeyNote">(or env var)</small></label>
             <input id="apiKey" type="password" placeholder="sk-... (optional if DEEPSEEK_API_KEY set)" autocomplete="off">
             <label for="dsModel">Model</label>
             <select id="dsModel">
-              <option value="deepseek-chat" selected>deepseek-chat (V3)</option>
-              <option value="deepseek-reasoner">deepseek-reasoner (R1)</option>
+              <option value="deepseek-flash" selected>DeepSeek Flash</option>
+              <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
             </select>
           </div>
         </div>
 
-        <label for="brief">3. Analyst Research Question</label>
+        <label for="brief">3. Research question</label>
         <textarea rows="3" id="brief" maxlength="280" placeholder="Ask about parameter sensitivity, broker costs, execution lag, or overfitting...">Could a different moving average length change this result?</textarea>
         <div class="quick-pills">
-          <span class="qpill" data-q="Could a different moving average length change this result?">Window</span>
-          <span class="qpill" data-q="What if my broker charges more per trade?">Broker Cost</span>
-          <span class="qpill" data-q="What if orders arrive a day late?">Execution Lag</span>
-          <span class="qpill" data-q="Diagnose the primary fragility and overfitting risk of this strategy.">Overfitting Audit</span>
+          <button type="button" class="qpill" data-q="Could a different moving average length change this result?">Window</button>
+          <button type="button" class="qpill" data-q="What if my broker charges more per trade?">Broker Cost</button>
+          <button type="button" class="qpill" data-q="What if orders arrive a day late?">Execution Lag</button>
+          <button type="button" class="qpill" data-q="Diagnose the primary fragility and overfitting risk of this strategy.">Overfitting Audit</button>
         </div>
 
-        <button id="go" type="submit">Run AI Stress Test &amp; Audit</button>
+        <button id="go" type="submit">Run AI stress test</button>
       </form>
-      <small style="display:block;margin-top:8px">All numerical backtests run locally in Python. Your CSV is never uploaded to any third-party server.</small>
+      <small style="display:block;margin-top:8px">Python calculates every return on this computer.</small>
     </aside>
 
-    <div>
+    <div id="results" hidden>
       <section id="overview">
         <div class="flex">
-          <h2>Out-of-Sample Test Period Performance</h2>
+          <h2>Test period</h2>
           <small id="period"></small>
         </div>
         <div class="kpis" id="stats"></div>
@@ -210,12 +229,12 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
         <div class="legend">
           <span><i class="dot" style="background:#007966"></i><span id="legend">Strategy</span></span>
           <span><i class="dot" style="background:#5c6bc0"></i>Buy &amp; Hold Benchmark</span>
-          <small style="margin-left:auto">Top: Growth of 100 &nbsp;|&nbsp; Bottom: Underwater Drawdown (%)</small>
+          <small style="margin-left:auto">Growth of 100 and drawdown (%)</small>
         </div>
         <div class="plot-wrap" id="plot">
           <canvas id="chart" aria-label="Equity curve"></canvas>
           <canvas id="ddchart" aria-label="Underwater drawdown curve"></canvas>
-          <div id="tip" hidden></div>
+          <div id="cursor" hidden></div><div id="tip" hidden></div>
         </div>
 
         <details>
@@ -224,6 +243,14 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
         </details>
       </section>
 
+      <section id="comparison">
+        <div class="flex"><h2>Strategy comparison</h2><small id="commonDates"></small></div>
+        <div id="peers" class="scroll"></div>
+        <p id="peerNote"></p>
+        <details id="blocks"><summary>Performance across consecutive test periods</summary>
+          <p id="blockCaption"></p><div class="scroll" id="partitions"></div>
+        </details>
+      </section>
       <section id="review">
         <div class="flex">
           <h2 id="focus">AI Stress Test &amp; Overfitting Diagnosis</h2>
@@ -232,28 +259,28 @@ footer{margin-top:20px;font-size:12px;color:var(--muted);text-align:center}
             <small id="status">Baseline only</small>
           </div>
         </div>
-        <p id="intro" style="margin-top:6px">Click <b>Run AI Stress Test &amp; Audit</b> to let DeepSeek (or local offline Qwen) select the priority stress sweep, execute deterministic Python grids, and produce a structured overfitting audit.</p>
+        <p id="intro" style="margin-top:6px">Click <b>Run AI stress test</b> to let DeepSeek (or local offline Qwen) select the priority stress sweep, execute deterministic Python grids, and produce a structured overfitting audit.</p>
         <div id="details"></div>
       </section>
 
       <section>
         <div class="flex">
-          <h2>Initial 3-Axis Sensitivity Probes &amp; Robustness Score</h2>
+          <h2>Initial sensitivity checks</h2>
           <small id="robFormula"></small>
         </div>
         <p style="margin:4px 0 10px">Single-variable shocks holding test dates identical. Differences are in percentage points (pp) vs. base case.</p>
         <div id="probes" class="scroll"></div>
         <details>
-          <summary>Methodology, Zero Look-Ahead Guarantee &amp; Data Provenance</summary>
+          <summary>Method, timing and data source</summary>
           <p id="method" style="margin-bottom:8px"></p>
           <p style="margin-bottom:8px"><b>Execution Timing:</b> Signal is evaluated strictly after close <i>t</i> and executed at close <i>t + lag</i> (default T+1). First earned return is <i>t + lag</i> to <i>t + lag + 1</i>. Each period starts in cash; every position switch pays the one-way cost in basis points. Cash earns 0%.</p>
-          <p><b>Metrics &amp; Data:</b> Sharpe &amp; Sortino use daily net returns, 0% risk-free rate, 252 trading sessions/year. Default dataset: Cboe S&amp;P 500 daily price index (2016–2025, 2,514 sessions, excludes dividends). Composite Robustness Score (0–100) transparently penalizes window, cost, delay sensitivity, and IS→OOS Sharpe decay.</p>
+          <p><b>Metrics &amp; Data:</b> Sharpe &amp; Sortino use daily net returns, 0% risk-free rate, 252 trading sessions/year. Default dataset: Cboe S&amp;P 500 daily price index (2016–2025, 2,514 sessions, excludes dividends). The score starts at 100. Window, cost and delay losses in percentage points subtract 1.8, 2.5 and 3 points per unit, capped at 40, 25 and 20. A decline in Sharpe subtracts up to 15. This heuristic is not an overfitting probability. Flat or inactive strategies are unrated.</p>
         </details>
       </section>
     </div>
   </div>
 
-  <footer>SignalCheck 2.0 • Software Process &amp; Project Management Course Project • Research &amp; educational use only; historical simulations do not guarantee future results.</footer>
+  <footer>SignalCheck 2.1 • Software Process &amp; Project Management Course Project • Research &amp; educational use only; historical simulations do not guarantee future results.</footer>
 </main>
 
 <script>
@@ -310,7 +337,7 @@ function drawCharts() {
 
   dctx.fillStyle = '#5c707e'; dctx.strokeStyle = '#e7edf2'; dctx.textAlign = 'right';
   for (const v of [0, minDD / 2, minDD]) {
-    dctx.fillText(v.toFixed(0) + '%', 42, Yd(v) + 3);
+    dctx.fillText(v.toFixed(Number.isInteger(v) ? 0 : 1) + '%', 42, Yd(v) + 3);
     dctx.beginPath(); dctx.moveTo(48, Yd(v)); dctx.lineTo(dw - 16, Yd(v)); dctx.stroke();
   }
   for (let i = 0; i <= 4; i++) {
@@ -337,6 +364,8 @@ function drawCharts() {
     const ox = e.clientX - rect.left;
     const i = Math.max(0, Math.min(N, Math.round((ox - 48) * N / (w - 64))));
     const tip = $('tip');
+    $('cursor').hidden = false;
+    $('cursor').style.left = X(i) + 'px';
     tip.hidden = false;
     tip.style.left = Math.max(8, Math.min(w - 205, X(i) + 10)) + 'px';
     tip.style.top = '12px';
@@ -344,7 +373,7 @@ function drawCharts() {
       + `Strategy: <b>${fmt(100 * a[i])}</b> (DD ${fmt(da[i])}%)<br>`
       + `Buy &amp; Hold: <b>${fmt(100 * b[i])}</b> (DD ${fmt(db[i])}%)`;
   };
-  const onLeave = () => { $('tip').hidden = true; };
+  const onLeave = () => { $('cursor').hidden = $('tip').hidden = true; };
   c.onmousemove = dc.onmousemove = onMove;
   c.onmouseleave = dc.onmouseleave = onLeave;
 }
@@ -360,7 +389,7 @@ function drawGridChart(r) {
   const holdRet = current.hold.ret;
   const lo = Math.min(0, Math.floor(Math.min(...vals, holdRet) / 10) * 10);
   const hi = Math.ceil(Math.max(...vals, holdRet, 10) / 10) * 10;
-  const padL = 44, padR = 14, padT = 18, padB = 28;
+  const padL = 40, padR = 8, padT = 27, padB = 28;
   const Y = v => padT + (hi - v) * (h - padT - padB) / (hi - lo);
 
   ctx.strokeStyle = '#e7edf2'; ctx.fillStyle = '#5c707e'; ctx.textAlign = 'right';
@@ -375,8 +404,8 @@ function drawGridChart(r) {
   ctx.setLineDash([5, 4]); ctx.strokeStyle = '#5c6bc0'; ctx.lineWidth = 1.5;
   ctx.beginPath(); ctx.moveTo(padL, Y(holdRet)); ctx.lineTo(w - padR, Y(holdRet)); ctx.stroke();
   ctx.restore();
-  ctx.fillStyle = '#5c6bc0'; ctx.textAlign = 'right';
-  ctx.fillText('Buy & Hold ' + fmt(holdRet) + '%', w - padR - 2, Y(holdRet) - 5);
+  ctx.fillStyle = '#5c6bc0'; ctx.textAlign = 'left';
+  ctx.fillText('Buy & Hold ' + fmt(holdRet) + '%', padL, 11);
 
   const n = r.grid.length;
   const slot = (w - padL - padR) / n;
@@ -386,20 +415,33 @@ function drawGridChart(r) {
   r.grid.forEach((row, idx) => {
     const x = padL + idx * slot + (slot - barW) / 2;
     const yv = Y(row.ret);
-    const isBase = Math.abs(row.delta) < 1e-6;
-    const isWorst = row.setting === r.worst.setting;
+    const isBase = row.is_base;
+    const isWorst = !isBase && row.setting === r.worst.setting;
     ctx.fillStyle = isWorst ? '#c0482b' : (isBase ? '#0d2538' : '#008c75');
     ctx.fillRect(x, Math.min(y0, yv), barW, Math.max(2, Math.abs(y0 - yv)));
 
     ctx.fillStyle = '#132a3a'; ctx.textAlign = 'center';
-    ctx.fillText(fmt(row.ret) + '%', x + barW / 2, yv - 4);
+    ctx.fillText(fmt(row.ret) + '%', x + barW / 2, yv - 4, slot - 2);
     ctx.fillStyle = '#5c707e';
-    ctx.fillText(row.setting.replace(' days', 'd'), x + barW / 2, h - 8);
+    ctx.fillText(row.setting.replace(' days', 'd'), x + barW / 2, h - 8, slot-2);
   });
 }
 
 function show(b) {
   current = b;
+  $('results').hidden = false;
+  $('cursor').hidden = $('tip').hidden = true;
+  $('commonDates').textContent = b.window + ' days · ' + b.fee + ' bp per order · T+1';
+  const label = x => x.rule === 'dual_sma' ? 'Dual SMA (' + b.fast_window + '/' + b.window + ')' : x.label;
+  $('peers').innerHTML = table(['Rule','Net return','vs. hold','Max DD','Sharpe','Orders','Win rate'],
+    b.comparisons.map(x => [label(x),pc(x.ret),x.rule==='hold'?'—':pp(x.excess),pc(x.dd),fmt(x.sharpe),x.orders,pc(x.win_rate)]),
+    b.comparisons.map(x => x.rule===b.rule?'base-row':''));
+  $('peerNote').textContent = 'The shaded row is your rule. Win rate includes both fees on closed trades.' +
+    (b.comparisons.length<4 ? ' Dual SMA requires a shorter fast window.' : '');
+  $('partitions').innerHTML = table(['From','To','Sessions','Rule','Buy & Hold','Difference'],
+    b.periods.map(p=>[p.start,p.end,p.sessions,pc(p.ret),pc(p.hold),pp(p.excess)]));
+  $('blockCaption').textContent = 'The rule beat buy and hold in ' + b.periods.filter(p=>p.excess>0).length +
+    ' of ' + b.periods.length + ' periods. Positions carry over without a reset. No parameters are re-fitted.';
   const base = b.base, hold = b.hold, diag = b.diagnostics;
   $('overview').hidden = $('review').hidden = false;
   $('count').textContent = `${b.count.toLocaleString('en-US')} sessions · ${b.first} to ${b.dates.at(-1)}`;
@@ -411,7 +453,7 @@ function show(b) {
     ['Sharpe Ratio', fmt(base.sharpe), `Benchmark: ${fmt(hold.sharpe)}`, ''],
     ['Calmar / Sortino', `${fmt(base.calmar)} / ${fmt(base.sortino)}`, `CAGR ${pc(base.cagr)} · Vol ${pc(base.vol)}`, ''],
     ['Orders / Exposure', `${base.orders} · ${base.exposure.toFixed(0)}%`, `${b.fee} bp one-way · ${base.trades} closed`, ''],
-    ['Robustness Score', `${diag.robustness_score} / 100`, `<span class="badge ${diag.risk_tier}">${diag.risk_tier} Overfitting Risk</span>`, ''],
+    ['Robustness Score', `${diag.robustness_score == null ? '—' : diag.robustness_score + ' / 100'}`, `<span class="badge ${diag.risk_tier}">${diag.risk_tier==="Unrated"?"Unrated":diag.risk_tier+" sensitivity"}</span>`, ''],
   ];
   $('stats').innerHTML = kpiData.map(r => `<div class="kpi ${r[3]}"><small>${r[0]}</small><b>${r[1]}</b><div class="sub">${r[2]}</div></div>`).join('');
 
@@ -439,17 +481,17 @@ function show(b) {
 
   const r = b.review;
   $('details').innerHTML = '';
-  $('riskBadge').innerHTML = r ? `<span class="badge ${r.report.overfitting_risk}">${r.report.overfitting_risk} Overfitting Risk</span>` : '';
+  $('riskBadge').innerHTML = r ? `<span class="badge ${r.report.overfitting_risk}">${r.report.overfitting_risk} · Audit</span>` : '';
   $('status').textContent = r ? r.model : 'Baseline only';
   $('focus').textContent = r ? ({WINDOW: 'AI Audit: Moving Average Parameter Sensitivity', COST: 'AI Audit: Transaction Cost Sensitivity', DELAY: 'AI Audit: Execution Delay Sensitivity'})[r.choice] : 'AI Stress Test & Overfitting Diagnosis';
   $('intro').innerHTML = r
-    ? `<b>${esc(r.model)}</b> selected <b>${r.choice}</b> (${r.grid.length} deterministic Python trials). ${esc(r.rationale)}`
-    : 'Click <b>Run AI Stress Test &amp; Audit</b> to let DeepSeek (or local offline Qwen) select the priority stress sweep, execute deterministic Python grids, and produce a structured overfitting audit.';
+    ? `<b>${esc(r.model)}</b> selected <b>${r.choice}</b> (${r.grid.length} deterministic Python trials). ${r.engine==='local'?'The decision and all tested settings are recorded below.':esc(r.rationale)}`
+    : 'Click <b>Run AI stress test</b> to let DeepSeek (or local offline Qwen) select the priority stress sweep, execute deterministic Python grids, and produce a structured overfitting audit.';
 
   if (r) {
     const rep = r.report;
-    const rowClasses = r.grid.map(v => Math.abs(v.delta) < 1e-6 ? 'base-row' : (v.setting === r.worst.setting ? 'worst-row' : ''));
-    const sourceTag = rep.source === 'deepseek_llm'
+    const rowClasses = r.grid.map(v => v.is_base ? 'base-row' : (v.setting === r.worst.setting ? 'worst-row' : ''));
+    const sourceTag = r.warning ? r.warning : rep.source === 'deepseek_llm'
       ? 'Generated by DeepSeek LLM from verified Python metrics'
       : 'Deterministic synthesis paired with offline Qwen2.5-1.5B routing';
     $('details').innerHTML = `
@@ -471,11 +513,11 @@ function show(b) {
             <h3>Actionable Parameter &amp; Validation Recommendations</h3>
             <ul>${rep.parameter_recommendations.map(x => `<li>${esc(x)}</li>`).join('')}</ul>
           </div>
-          <p style="font-size:12.5px"><b>Independent Probe Check:</b> Largest initial downside axis is <b>${r.reference}</b>. ${r.agrees ? 'LLM selection matches the largest measured probe loss.' : 'LLM prioritized your research question over the largest probe loss — inspect both tables.'}</p>
+          <p style="font-size:12.5px"><b>Independent Probe Check:</b> The ${r.ranking_basis} came from <b>${r.reference}</b>. ${r.agrees ? 'The model selected the same axis.' : 'The model selected another axis. Check the question and both tables.'}</p>
         </div>
         <div>
           <h3>Stress-Test Return Comparison (${r.choice})</h3>
-          <canvas id="gridchart" aria-label="Stress test bar chart"></canvas>
+          <div class="scroll"><canvas id="gridchart" aria-label="Stress test bar chart"></canvas></div>
           <div class="scroll" style="margin-top:10px">
             ${table(['Trial', 'Return', 'Change', 'Max DD', 'Sharpe', 'Orders'], r.grid.map(v => [v.setting, pc(v.ret), pp(v.delta), pc(v.dd), fmt(v.sharpe), v.orders]), rowClasses)}
           </div>
@@ -494,34 +536,65 @@ function show(b) {
 function updateRuleUI() {
   const isDual = $('rule').value === 'dual_sma';
   $('fastWrap').hidden = !isDual;
+  $('fastWin').required = isDual;
+  $('fastWin').disabled = !isDual;
   $('winLabel').textContent = isDual ? 'Slow SMA (days)' : 'MA Window (days)';
 }
 function updateEngineUI() {
   const isDS = $('engine').value === 'deepseek';
   $('dsConfig').hidden = !isDS;
+  $('privacy').textContent = isDS ? (envStatus.custom_endpoint ? 'Custom server configured. ' : '') +
+    'Online analysis sends your question and calculated metrics to the API. Usage may incur charges.' :
+    'Runs on this PC. No internet or API key needed.';
+  $('engineBadge').textContent = isDS ? 'DeepSeek · Online' : (envStatus.local_available ? 'Qwen · Offline' : 'Offline model missing');
   $('engHint').textContent = isDS
     ? (envStatus.deepseek_env_key ? 'Env key detected' : 'Requires API key')
-    : (envStatus.local_available ? 'Offline GGUF ready' : 'Offline pkg not extracted');
+    : (envStatus.local_available ? 'Ready' : 'Full ZIP required');
 }
 
+let timer, readId = 0, reading = false;
+function clearResults() {
+  clearTimeout(timer);
+  current = null;
+  $('results').hidden = true;
+  $('count').textContent = '';
+  $('details').replaceChildren();
+  $('daily').disabled = $('json').disabled = $('mdreport').disabled = true;
+}
+function resetAudit() {
+  if (busy || !current?.review) return;
+  const {review, ...rest} = current;
+  show(rest);
+}
+function scheduleRun() {
+  clearResults();
+  $('msg').textContent = '';
+  if ($('form').checkValidity()) timer = setTimeout(() => run(false), 350);
+  else $('msg').textContent = 'Check the highlighted strategy settings before running.';
+}
 async function run(ai) {
-  if (busy) return;
+  if (busy || reading) return;
+  clearTimeout(timer);
+  if (ai) resetAudit();
+  else clearResults();
   busy = true;
   $('msg').textContent = '';
+  if(ai && !current) $('count').textContent = 'Calculating…';
   const eng = $('engine').value;
   $('go').textContent = ai ? (eng === 'deepseek' ? 'Running DeepSeek 2-Stage Audit…' : 'Running Local Qwen…') : 'Calculating…';
+  $('quickRun').textContent = ai ? 'Analyzing…' : 'Calculating…';
   document.querySelectorAll('input,select,textarea,button').forEach(e => e.disabled = true);
   try {
     const payload = {
       rule: $('rule').value,
       window: +$('win').value,
-      fast_window: +$('fastWin').value || 20,
+      fast_window: $('rule').value==='dual_sma'? +$('fastWin').value : 20,
       fee: +$('fee').value,
       split: +$('split').value,
       csv: raw,
       brief: $('brief').value,
       engine: eng,
-      api_key: $('apiKey').value,
+      api_key: ai && eng === 'deepseek' ? $('apiKey').value : '',
       model_name: $('dsModel').value,
     };
     const res = await fetch(ai ? '/review' : '/run', {
@@ -534,12 +607,15 @@ async function run(ai) {
     show(b);
     if (ai) $('review').scrollIntoView({behavior: 'smooth', block: 'start'});
   } catch (e) {
-    $('msg').textContent = e.message;
+    if (!current || !ai) clearResults();
+    $('msg').textContent = e.message + (ai && eng === 'deepseek' && envStatus.local_available ?
+      ' Select Local Qwen to run offline.' : '');
     window.scrollTo({top: 0, behavior: 'smooth'});
   } finally {
     busy = false;
-    $('go').textContent = 'Run AI Stress Test & Audit';
+    $('quickRun').textContent = $('go').textContent = 'Run AI stress test';
     document.querySelectorAll('input,select,textarea,button').forEach(e => e.disabled = false);
+    updateRuleUI();
     const hasData = !!current;
     $('daily').disabled = $('json').disabled = $('mdreport').disabled = !hasData;
   }
@@ -548,12 +624,12 @@ async function run(ai) {
 function buildMarkdownReport() {
   const b = current, r = b.review, d = b.diagnostics;
   const lines = [
-    `# SignalCheck 2.0 — Quantitative Strategy Backtest Audit Report`,
+    `# SignalCheck 2.1 — Quantitative Strategy Backtest Audit Report`,
     ``,
     `- **Data Source:** ${$('source').textContent} (${b.count} sessions, ${b.first} to ${b.dates.at(-1)})`,
     `- **Strategy Rule:** ${b.rule_label} (Window: ${b.window}d${b.rule === 'dual_sma' ? `, Fast: ${b.fast_window}d` : ''}, Cost: ${b.fee} bp, Early Split: ${b.split}%)`,
     `- **Test Period:** ${b.dates[0]} to ${b.dates.at(-1)} (${b.dates.length - 1} daily returns)`,
-    `- **Composite Robustness Score:** ${d.robustness_score}/100 (${d.risk_tier} Overfitting Risk)`,
+    `- **Composite Robustness Score:** ${d.robustness_score ?? '—'} (${d.risk_tier} sensitivity, heuristic)`,
     ``,
     `## 1. Out-of-Sample vs. Benchmark Summary`,
     `| Metric | Strategy | Buy & Hold |`,
@@ -567,8 +643,19 @@ function buildMarkdownReport() {
     `| Orders / Exposure | ${b.base.orders} / ${b.base.exposure.toFixed(1)}% | 1 / 100.0% |`,
     ``,
   ];
+  lines.push(
+    '### Comparison on identical test dates',
+    '| Rule | Return | Max DD | Sharpe | Orders | Win rate |',
+    '|---|---:|---:|---:|---:|---:|',
+    ...b.comparisons.map(x => '| ' + (x.rule==='dual_sma'?'Dual SMA '+b.fast_window+'/'+b.window:x.label) + ' | ' + [pc(x.ret),pc(x.dd),fmt(x.sharpe),x.orders,pc(x.win_rate)].join(' | ') + ' |'),
+    '', '### Continuous test periods',
+    '| From | Through | Sessions | Return | Buy & Hold | Gap |',
+    '|---|---|---:|---:|---:|---:|',
+    ...b.periods.map(x => '| '+[x.start,x.end,x.sessions,pc(x.ret),pc(x.hold),pp(x.excess)].join(' | ')+' |'),
+    '', 'Positions carry across periods. The score is a sensitivity heuristic, not a probability.', '');
   if (r) {
     lines.push(
+      r.warning || (r.engine==='local'?'Qwen selected the stress test. Python generated the numerical summary.':'DeepSeek supplied the audit commentary.'),
       `## 2. AI Audit Diagnosis (${r.model})`,
       `- **Analyst Question:** ${r.brief || 'Default robustness check'}`,
       `- **Selected Stress Axis:** ${r.choice} (Independent probe reference: ${r.reference})`,
@@ -593,7 +680,7 @@ function buildMarkdownReport() {
       ``
     );
   }
-  lines.push(`---`, `*Generated by SignalCheck 2.0 (SHA-256 data digest: \`${b.sha256.slice(0, 16)}…\`). For academic research only.*`);
+  lines.push(`---`, `*Generated by SignalCheck 2.1 (SHA-256 data digest: \`${b.sha256}\`). For academic research only.*`);
   return lines.join('\n');
 }
 
@@ -605,33 +692,38 @@ function save(name, data, type) {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-$('rule').onchange = () => { updateRuleUI(); run(false); };
-$('engine').onchange = updateEngineUI;
-$('split').oninput = () => { $('pct').textContent = $('split').value + '%'; };
-$('split').onchange = () => run(false);
-$('win').onchange = () => run(false);
-$('fastWin').onchange = () => run(false);
-$('fee').onchange = () => run(false);
+$('rule').onchange = () => { updateRuleUI(); scheduleRun(); };
+$('engine').onchange = () => { updateEngineUI(); resetAudit(); };
+$('brief').oninput = $('dsModel').onchange = $('apiKey').oninput = resetAudit;
+$('split').oninput = () => { $('pct').textContent = $('split').value + '%'; scheduleRun(); };
+for (const id of ['win','fastWin','fee']) $(id).oninput = scheduleRun;
 $('form').onsubmit = e => { e.preventDefault(); run(true); };
 document.querySelectorAll('.qpill').forEach(el => {
-  el.onclick = () => { $('brief').value = el.dataset.q; };
+  el.onclick = () => { if(!busy){ $('brief').value = el.dataset.q; resetAudit(); } };
 });
 $('file').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
+  clearResults(); const rid=++readId; raw=''; reading=false;
   $('source').textContent = f.name; $('count').textContent = ''; e.target.value = '';
   if (f.size > 2500000) { raw = ''; $('msg').textContent = 'Maximum CSV size is 2.5 MB.'; return; }
-  try { raw = await f.text(); run(false); } catch { $('msg').textContent = 'Could not read CSV.'; }
+  try {
+    reading = true;
+    const data = new TextDecoder('utf-8', {fatal:true,ignoreBOM:true}).decode(await f.arrayBuffer());
+    if (rid !== readId) return;
+    reading = false; raw = data;
+    run(false);
+  } catch { if(rid===readId){reading=false; $('msg').textContent = 'Could not read the file. Use UTF-8 CSV.';} }
 };
 document.querySelector('.upload').onkeydown = e => { if (e.key === 'Enter') $('file').click(); };
 $('reset').onclick = e => {
   e.preventDefault(); if (busy) return;
-  raw = null; $('form').reset(); $('pct').textContent = '70%';
+  readId++; reading=false; raw = null; $('form').reset(); $('engine').value = envStatus.local_available ? 'local' : 'deepseek'; $('pct').textContent = '70%';
   $('source').textContent = 'S&P 500 · 2016–2025 (Cboe)';
   updateRuleUI(); updateEngineUI(); run(false);
 };
-$('json').onclick = () => save('SignalCheck_v2.json', JSON.stringify({...current, source: $('source').textContent}, null, 2), 'application/json');
-$('daily').onclick = () => save('SignalCheck_v2_daily.csv', 'Date,Strategy,BuyHold,StrategyDD,BuyHoldDD\n' + current.dates.map((d, i) => [d, current.base.curve[i], current.hold.curve[i], current.base.dd_curve[i], current.hold.dd_curve[i]].join(',')).join('\n'), 'text/csv');
-$('mdreport').onclick = () => save('SignalCheck_v2_Audit_Report.md', buildMarkdownReport(), 'text/markdown');
+$('json').onclick = () => save('SignalCheck_v2_1.json', JSON.stringify({...current, source: $('source').textContent}, null, 2), 'application/json');
+$('daily').onclick = () => save('SignalCheck_v2_1_daily.csv', 'Date,Strategy,BuyHold,StrategyDD,BuyHoldDD\n' + current.dates.map((d, i) => [d, current.base.curve[i], current.hold.curve[i], current.base.dd_curve[i], current.hold.dd_curve[i]].join(',')).join('\n'), 'text/csv');
+$('mdreport').onclick = () => save('SignalCheck_v2_1_Audit_Report.md', buildMarkdownReport(), 'text/markdown');
 window.onresize = () => { drawCharts(); if (current && current.review) drawGridChart(current.review); };
 
 (async function init() {
@@ -639,13 +731,8 @@ window.onresize = () => { drawCharts(); if (current && current.review) drawGridC
     const r = await fetch('/status');
     if (r.ok) {
       envStatus = await r.json();
-      if (!envStatus.deepseek_env_key && envStatus.local_available) {
-        $('engine').value = 'local';
-      }
-      const parts = [];
-      parts.push(envStatus.deepseek_env_key ? 'DeepSeek Key Ready' : 'DeepSeek API Supported');
-      parts.push(envStatus.local_available ? 'Offline Qwen Ready' : 'Offline Qwen Optional');
-      $('engineBadge').textContent = parts.join(' · ');
+      if (envStatus.local_available) $('engine').value = 'local';
+      if (!envStatus.local_available) $('engine').value = 'deepseek';
     }
   } catch {}
   updateRuleUI();

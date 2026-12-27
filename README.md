@@ -1,59 +1,51 @@
-# SignalCheck 2.0 | DeepSeek-Powered Quantitative Backtest & Overfitting Auditor
+# SignalCheck 2.1
 
-**Course:** Software Process & Project Management (SPPM, SCUT School of Economics and Finance)  
-**Topic Reference:** Theme 6 — *Automated Quantitative Strategy Backtest Reporter*
+[**Download the Windows x64 offline package**](https://github.com/zzzying63/project/releases/download/v2.1.0/SignalCheck-2.1.0-Windows-x64.zip) · [Release notes](https://github.com/zzzying63/project/releases/tag/v2.1.0)
 
-SignalCheck 2.0 is a deployable, zero-look-ahead quantitative strategy backtest and overfitting auditing application. It strictly separates **deterministic Python financial math** from **substantive LLM risk reasoning**, supporting both **DeepSeek API (2-stage routing + structured overfitting audit)** and **Local Offline Qwen2.5-1.5B-Instruct (llama.cpp)** as a zero-network classroom fail-safe.
+**老师试用**　下载上面的完整 ZIP，全部解压并双击 `Start.cmd`。保持默认的 **Local Qwen**，点击 **Run AI stress test**。无需注册、API 密钥、Python 安装或联网。GitHub 自动生成的 Source code 归档仅适合开发，不含模型和运行环境。
 
-![SignalCheck 2.0 Interface](examples/main_v2.png)
+## Classroom demo
 
-## What's New in v2.0
+1. Extract the entire release ZIP on Windows 10/11 x64. Allow 3 GB of free disk space and preferably 8 GB of RAM. Double-click `Start.cmd`. Leave the console open. If the browser does not open, use the local URL displayed in the console.
+2. The sample loads automatically. Click **Run AI stress test** with the default question. Look for the window sweep and compare the 60-day and 100-day results.
+3. Click **Broker Cost** or **Execution Lag** and run again. The model reads the question and measured sensitivities to select a test. Python reruns that grid with fixed evaluation dates.
+4. Expand **Performance across consecutive test periods** to see when the selected rule beat the benchmark. Export the results as CSV, Markdown or JSON. Close the console to stop the app.
 
-1. **Dual-Engine Substantive LLM Pipeline**
-   - **Primary — DeepSeek API (`deepseek-chat` / `deepseek-reasoner`):** Stage 1 reads the analyst's natural-language question and 3-axis sensitivity probes to select the priority stress sweep (`WINDOW`, `COST`, or `DELAY`) with JSON rationale; Python executes the exact deterministic grid; Stage 2 sends the verified metrics and stress grid back to DeepSeek to produce a structured **Overfitting Audit Report** (risk rating, executive verdict, IS-vs-OOS diagnosis, vulnerabilities, and parameter recommendations).
-   - **Offline Fallback — Local Qwen2.5-1.5B-Instruct (GGUF):** Preserves 100% compatibility with the offline Windows x64 package (`engine/llama-completion.exe` + `model.gguf`) so classroom demos never fail even without Wi-Fi.
-   - **Zero LLM Math Hallucination:** Every return, drawdown, Sharpe, Sortino, Calmar, and stress-grid figure is computed deterministically in Python; the full prompt and raw LLM trace are expandable in the UI.
-2. **Expanded Quantitative Depth & Overfitting Diagnostics**
-   - **3 Zero-Look-Ahead Rules:** `Price vs. SMA` (default 100d), `Dual SMA Crossover` (Fast > Slow), and `Price vs. EMA`.
-   - **Institutional Metrics:** Net Return, CAGR, Max Drawdown, Annualized Volatility, Sharpe, Sortino, Calmar, Orders, Exposure %, and Closed-Trade Win Rate.
-   - **Composite Robustness Score (0–100):** Transparently combines window, cost, delay sensitivity, and In-Sample → Out-of-Sample Sharpe retention.
-3. **Institutional Visualization & Audit Exports**
-   - Synchronized **Cumulative Equity Curve (Growth of 100)** + **Underwater Drawdown Chart (%)** with hover crosshair.
-   - Interactive **Stress-Test Return Bar Chart** comparing all trials against the Buy & Hold benchmark.
-   - One-click exports: **Daily CSV**, **Structured Audit Report (`.md`)**, and **Full JSON** (with SHA-256 data provenance and LLM trace).
+The full ZIP includes Python, llama.cpp, Qwen, the sample data and an optional signed Microsoft runtime installer for computers missing the C++ runtime. Run `SelfTest.cmd` for diagnostics. The app listens on 127.0.0.1 only.
 
-## Quick Start
+## What changed since 2.0
 
-1. **With System Python 3.12+ (or embedded `runtime\python.exe`):**
-   - Double-click `Start.cmd` (or run `python -B -X utf8 app.py`).
-   - Browser opens automatically at `http://127.0.0.1:<port>`. Close the console window to stop.
-2. **Using DeepSeek API:**
-   - Set environment variable `DEEPSEEK_API_KEY` *or* enter your key directly in the sidebar under **2. LLM Audit Engine**.
-   - Click any quick demo pill (**Window**, **Broker Cost**, **Execution Lag**, **Overfitting Audit**) and click **Run AI Stress Test & Audit**.
-3. **Offline Mode (No Internet):**
-   - If using the full offline Windows x64 release package (containing `engine/` and `model.gguf`), switch Provider to **Local Qwen2.5-1.5B (Offline Fallback)**.
+- Local Qwen is the default in the full package, including after reset. The optional DeepSeek workflow still uses two stages. If the second stage fails, the app labels the Python summary and preserves the calculated trials.
+- The comparison table uses the same dates, delay and fees for each rule and the benchmark. Subperiods divide one continuous test into up to four blocks of at least 40 returns. Positions carry over. These are descriptive comparisons, not independently trained models.
+- Dual SMA trials keep the fast window fixed and omit invalid shorter windows. Win rate includes both entry and exit costs. Flat or inactive strategies receive no robustness rating.
+- Changing the question clears outdated AI results. Invalid uploads disable exports. The input digest uses UTF-8 file contents including the original line endings.
+- The original 2.0 slides, speech and historical examples remain in the repository. They describe the prior version.
 
-## Automated Verification
+## Two analysis modes
 
-Run the 10-test unit suite (zero external dependencies):
-```powershell
-python -B -X utf8 test_core.py
-```
-Include `--model` if the local offline GGUF package is extracted.
+**Local Qwen.** The bundled model classifies the research question into WINDOW, COST or DELAY. Python calculates every trial and builds a structured, rule-based summary. Model decisions can differ from the independent numerical ranking. This is a focused review tool, not general chat.
 
-## Verified Reference Numbers (Cboe S&P 500, 2016–2025, 2,514 Sessions)
+**Optional DeepSeek.** Select the online provider and supply your own key in the local form or via `DEEPSEEK_API_KEY`. This sends your question, summary measures and trial results to the selected API and can incur charges. Raw CSV rows stay on the computer. The model selects a test and then writes a structured audit. Review its claims against the table. The online mode uses the [DeepSeek API](https://api-docs.deepseek.com/quick_start/pricing/). Configure `DEEPSEEK_BASE_URL` only on the server and only for a trusted HTTPS endpoint. Never commit a key.
 
-Out-of-sample test period: `2023-03-02` to `2025-12-31` (711 daily returns, 5 bp one-way cost, T+1 close execution):
+## Data and interpretation
 
-| Strategy Rule (100d) | Net Return | CAGR | Max DD | Sharpe | Calmar / Sortino | Orders | Robustness Score |
-|---|---:|---:|---:|---:|---:|---:|---:|
-| Price vs. 100d SMA (Base) | 58.24% | 17.66% | -8.49% | 1.53 | 2.08 / 2.22 | 17 | 67.4 / 100 (Moderate) |
-| Price vs. 100d EMA | 51.85% | 15.96% | -9.60% | 1.38 | 1.66 / 2.00 | 19 | 87.0 / 100 (Low Risk) |
-| Dual SMA (20d / 100d) | 46.56% | 14.51% | -9.31% | 1.24 | 1.56 / 1.77 | 7 | 91.9 / 100 (Low Risk) |
-| Buy & Hold Benchmark | 71.85% | 21.16% | -18.90% | 1.35 | 1.12 / 2.01 | 1 | Benchmark (100% Exp.) |
+The included [Cboe SPX price series](https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv) covers 2,514 sessions from 2016-01-04 to 2025-12-31. The price index excludes dividends. To use another series, import UTF-8 CSV with ascending unique Date (YYYY-MM-DD) and positive Close values. Maximum 20,000 rows and 2.5 MB. Validate the provenance and adjustment method of external prices independently.
 
-## Data Provenance & Limitations
+The strategy observes the close on day t and executes at the next close. At the default 100 days, 5 bp one-way cost and 70% early split, the test runs from 2023-03-02 through 2025-12-31. Cash earns zero. The illustration omits additional slippage, taxes and market impact.
 
-- **Default Sample:** [Cboe SPX Daily History](https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv) (`2016-01-04` to `2025-12-31`, 2,514 sessions, SHA-256 `bf26f6af7dbcd51e3188768fa59beec9cd547eb79f3d4d1ad4dc37354eb74b93`). Price index only — excludes dividends, taxes, and market impact.
-- **Archived Evidence:** `examples/example_v2_deepseek.json` and `examples/main_v2.png` record verified live runs.
-- Research and educational use only; historical simulations do not predict future performance.
+| Rule | Cumulative net return | Max drawdown | Sharpe | Orders |
+|---|---:|---:|---:|---:|
+| Price vs. 100-day SMA | 58.24% | −8.49% | 1.53 | 17 |
+| Price vs. 100-day EMA | 51.85% | −9.60% | 1.38 | 19 |
+| Dual SMA 20/100 | 46.56% | −9.31% | 1.24 | 7 |
+| Buy and hold | 71.85% | −18.90% | 1.35 | 1 |
+
+The sensitivity score is a project heuristic, not an overfitting probability. Avoid selecting parameters on a period intended for evaluation. Historical results do not predict future returns.
+
+## Development and verification
+
+The Python backend uses the standard library. With Python 3.12 run `python -B -X utf8 app.py`. The source checkout supports the baseline and optional online provider. For local AI, use the release bundle or place the model at `model.gguf` and the Windows CPU engine under `engine/`. Run `python -B -X utf8 test_core.py` and append `--model` to include real local inference. DeepSeek response tests use fixtures and make no billed calls.
+
+The offline release includes [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) under Apache 2.0, [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171), [CPython 3.12.10 embedded x64](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) and the optional [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). See the license files in the bundle. The Python path file includes the project root.
+
+Software Process & Project Management · Theme 6 · Research and educational use only.

@@ -34,6 +34,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if self.headers.get('Host') != address:
+            return self.reply(403, dict(error='Local requests only.'))
         if self.path == '/':
             self.reply(200, (ROOT / 'index.html').read_bytes(), 'text/html; charset=utf-8')
         elif self.path == '/sample.csv':
@@ -44,7 +46,7 @@ class Handler(BaseHTTPRequestHandler):
                 dict(
                     deepseek_env_key=bool(os.getenv('DEEPSEEK_API_KEY', '').strip()),
                     deepseek_default_model=DEEPSEEK_DEFAULT_MODEL,
-                    deepseek_default_base=os.getenv('DEEPSEEK_BASE_URL', DEEPSEEK_DEFAULT_BASE),
+                    custom_endpoint=bool(os.getenv('DEEPSEEK_BASE_URL')),
                     local_available=local_model_available(),
                     local_model=LOCAL_MODEL_NAME,
                     rules=RULES,
@@ -65,7 +67,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < n < 3000000:
                 raise ValueError('Use a smaller CSV file.')
             a = json.loads(self.rfile.read(n))
-            raw = SAMPLE.read_text(encoding='utf-8') if a.get('csv') is None else a['csv']
+            raw = SAMPLE.read_bytes().decode('utf-8') if a.get('csv') is None else a['csv']
             b, run = baseline(
                 raw,
                 w=a['window'],
@@ -82,11 +84,13 @@ class Handler(BaseHTTPRequestHandler):
                     engine=a.get('engine', 'auto'),
                     api_key=a.get('api_key', ''),
                     model_name=a.get('model_name', DEEPSEEK_DEFAULT_MODEL),
-                    base_url=a.get('base_url', DEEPSEEK_DEFAULT_BASE),
+                    base_url=os.getenv('DEEPSEEK_BASE_URL') or DEEPSEEK_DEFAULT_BASE,
                 )
             elif self.path != '/run':
                 return self.reply(404, {})
             self.reply(200, b)
+        except (OverflowError, ZeroDivisionError):
+            self.reply(400, dict(error='Extreme price changes. Check units and price history.'))
         except (csv.Error, ValueError) as e:
             self.reply(400, dict(error=str(e)))
         except subprocess.TimeoutExpired:
@@ -101,7 +105,7 @@ if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1', int(os.getenv('SIGNAL_PORT', '0'))), Handler)
     address = '127.0.0.1:' + str(server.server_port)
     url = 'http://' + address
-    print('SignalCheck 2.0 is running at ' + url + '   Close this window to stop.', flush=True)
+    print('SignalCheck 2.1 is running at ' + url + '   Close this window to stop.', flush=True)
     if not os.getenv('SIGNAL_TEST'):
         webbrowser.open(url)
     try:
