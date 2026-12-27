@@ -7,7 +7,7 @@ permissions:
   contents: write
 concurrency:
   group: signalcheck-release-3-1-0
-  cancel-in-progress: false
+  cancel-in-progress: true
 jobs:
   release:
     runs-on: windows-latest
@@ -129,7 +129,7 @@ jobs:
               for ds, count in [("spy",6786),("agg",5848),("spx",2761)]:
                   data=urllib.request.urlopen(base+"/"+ds+".csv").read().decode()
                   lines=data.strip().splitlines(); assert len(lines)==count+1 and lines[-1].startswith("2026-12-24"), ds
-              params=dict(dataset="spy",mode="walk",window=100,fee=5,split=0.7,train=504,step=126,rule="sma",basis="auto")
+              params=dict(dataset="spy",mode="walk",window=100,fee=5,split=70,train=504,step=126,rule="sma",basis="auto")
               req=urllib.request.Request(base+"/run",data=json.dumps(params).encode(),headers={"Content-Type":"application/json"})
               answer=json.load(urllib.request.urlopen(req,timeout=120))
               assert answer["dataset"]=="spy" and not answer.get("error")
