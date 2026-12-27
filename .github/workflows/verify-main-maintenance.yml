@@ -1,0 +1,132 @@
+name: Validate current SignalCheck on Windows
+on:
+  push:
+    branches: [verify-public-docs-3-1]
+permissions:
+  contents: read
+jobs:
+  full:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      SIGNAL_TEST: "1"
+      SIGNAL_PORT: "18736"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify original release and supply only its runtime and model
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $zip = Join-Path $env:RUNNER_TEMP 'signalcheck-release.zip'
+          curl.exe --fail --location --retry 3 --silent --show-error 'https://github.com/zzzying63/project/releases/download/v3.1.0/SignalCheck-3.1.0-Windows-x64.zip' --output $zip
+          if ($LASTEXITCODE -ne 0) { throw 'Release download failed' }
+          if ((Get-Item $zip).Length -ne 1161987062 -or (Get-FileHash $zip).Hash.ToLower() -ne '2c2755b98be9dc2aa599b30df16a75c41cadbc749be66a4dedeb008e37dc9a0b') { throw 'Unexpected release digest/size' }
+          $dest = Join-Path $env:RUNNER_TEMP 'original-package'
+          New-Item -ItemType Directory -Path $dest | Out-Null
+          tar.exe -xf $zip -C $dest
+          if ($LASTEXITCODE -ne 0) { throw 'Extraction failed' }
+          $entry = @(Get-ChildItem $dest -Recurse -Filter Start.cmd)
+          if ($entry.Count -ne 1) { throw 'No unique release root' }
+          foreach ($name in @('runtime','engine','model.gguf')) {
+            Move-Item (Join-Path $entry[0].DirectoryName $name) (Join-Path $env:GITHUB_WORKSPACE $name)
+          }
+          git diff --exit-code
+          if ($LASTEXITCODE -ne 0) { throw 'Tracked source was modified' }
+          Write-Host 'Verified release ZIP; only runtime, engine, and model furnished to current source.'
+      - name: Full repository suite including real embedded Qwen
+        run: |
+          & .\runtime\python.exe -B -X utf8 test_core.py --model
+          if ($LASTEXITCODE -ne 0) { throw 'Suite failed' }
+      - name: Check connector probe contract without calling a cloud provider
+        run: |
+          @'
+          from unittest.mock import patch
+          from analysis_core import check_model
+          with patch("analysis_core._call_deepseek_chat", return_value='{"choice":"COST"}') as stub:
+              p = check_model("deepseek", api_key="test-placeholder")
+              assert p["matched"] and p["choice"] == "COST"
+              messages = stub.call_args.args[1]
+              assert [m["role"] for m in messages] == ["system", "user"]
+              assert all(w in messages[1]["content"] for w in ("WINDOW", "COST", "DELAY", "commissions"))
+              assert stub.call_args.kwargs["json_mode"] is True
+          print("Cloud connector prompt/response contract passed (fixture, no network).")
+          '@ | .\runtime\python.exe -B -X utf8 -
+          if ($LASTEXITCODE -ne 0) { throw 'Provider contract failed' }
+      - name: Launch Start.cmd, test local API and run the browser-to-export journey
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pw = Join-Path $env:RUNNER_TEMP 'signalcheck-ui-test'
+          npm.cmd install --ignore-scripts --no-audit --no-fund --prefix $pw playwright-core@1.55.0
+          if ($LASTEXITCODE -ne 0) { throw 'Browser test dependency unavailable' }
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/d','/c','Start.cmd' -WorkingDirectory $env:GITHUB_WORKSPACE -PassThru
+          try {
+            $base = 'http://127.0.0.1:18736'
+            $status = $null
+            for ($i=0; $i -lt 50; $i++) {
+              try { $status = Invoke-RestMethod "$base/status" -TimeoutSec 5; break } catch { Start-Sleep -Seconds 1 }
+            }
+            if (-not $status.local_available) { throw 'App or embedded model unavailable' }
+            foreach ($name in @('spy','agg','spx')) {
+              $sample = (Invoke-WebRequest "$base/$name.csv").Content
+              if ($sample -is [byte[]]) { $sample = [Text.Encoding]::UTF8.GetString($sample) }
+              if ($sample -notmatch 'Date,') { throw "Unreadable $name CSV" }
+              $body = @{dataset=$name;window=100;fee=5;split=70;mode='walk'} | ConvertTo-Json
+              $b = Invoke-RestMethod "$base/run" -Method Post -ContentType 'application/json' -Body $body
+              if ($b.dataset -ne $name -or $b.walk.folds.Count -lt 1) { throw "Invalid $name result" }
+              Write-Host "$name walk-forward: $($b.walk.folds.Count) blocks"
+            }
+            $bad = Invoke-WebRequest "$base/run" -Method Post -ContentType 'application/json' -Body '{"dataset":"not-a-sample","window":100,"fee":5,"split":70}' -SkipHttpErrorCheck
+            if ($bad.StatusCode -ne 400 -or $bad.Content -notmatch 'Unknown dataset') { throw 'Dataset-name validation failed' }
+            $probe = Invoke-RestMethod "$base/check-model" -Method Post -ContentType 'application/json' -Body '{"engine":"local"}'
+            if (-not $probe.matched -or $probe.choice -ne 'COST') { throw 'Local model probe mismatch' }
+            Write-Host 'Unknown dataset: HTTP 400. Live model probe: COST.'
+            @'
+          const {chromium} = require('playwright-core');
+          const fs = require('fs');
+          const assert = require('assert').strict;
+          (async () => {
+            const path = [process.env.ProgramFiles + '/Google/Chrome/Application/chrome.exe',process.env['ProgramFiles(x86)'] + '/Microsoft/Edge/Application/msedge.exe'].find(fs.existsSync);
+            assert(path,'Installed Chromium browser not found');
+            const browser = await chromium.launch({executablePath:path,headless:true});
+            try {
+              const page = await browser.newPage({acceptDownloads:true});
+              page.setDefaultTimeout(120000);
+              const errors=[];page.on('pageerror',e=>errors.push(e.message));
+              const url='http://127.0.0.1:18736';
+              const initial=page.waitForResponse(r=>r.url()===url+'/run' && r.ok());
+              await page.goto(url); const baseline=await (await initial).json();
+              assert.equal(baseline.dataset,'spy'); assert.equal(baseline.walk.folds.length,49);
+              const status=await(await page.request.get(url+'/status')).json();
+              await page.locator('#model').click();await page.locator('#engine').selectOption('deepseek');
+              assert.equal(await page.locator('#model_name').inputValue(),status.providers.deepseek.model);
+              await page.locator('#model_name').fill('');await page.locator('#modelsForm .solid').click();
+              await page.locator('#model').click();assert.equal(await page.locator('#model_name').inputValue(),status.providers.deepseek.model);
+              await page.locator('#engine').selectOption('local');await page.locator('#modelsForm .solid').click();
+              await page.locator('[data-page="validation"]').click();
+              await page.locator('[data-page="stress"]').click();
+              await page.locator('#questions button').nth(1).click();
+              const reviewResponse=page.waitForResponse(r=>r.url()===url+'/review' && r.ok(),{timeout:180000});
+              await page.locator('#run').click();const result=await(await reviewResponse).json();
+              assert.equal(result.review.choice,'COST');assert.equal(result.review.grid.length,7);
+              await page.waitForFunction(()=>document.querySelector('#run') && !document.querySelector('#run').disabled);
+              await page.locator('[data-page="overview"]').click();await page.locator('#exports').click();
+              const downloadPromise=page.waitForEvent('download');await page.locator('#downloads button').first().click();
+              const download=await downloadPromise;assert(download.suggestedFilename().endsWith('report.html'));
+              const report=await browser.newPage();await report.setContent(fs.readFileSync(await download.path(),'utf8'));
+              const table=report.locator('h2').filter({hasText:/Fixed rule stress test|固定策略压力测试/}).locator('xpath=following-sibling::div[1]//table');
+              const rows=table.locator('tbody tr');assert.equal(await rows.count(),result.review.grid.length);
+              for(let i=0;i<result.review.grid.length;i++){const cells=rows.nth(i).locator('td');assert.equal(await cells.count(),6);assert.equal(+(await cells.nth(5).innerText()),result.review.grid[i].orders);}
+              assert.equal(await report.locator('svg').count(),1);assert.deepEqual(errors,[]);
+              console.log('Browser: SPY 49 blocks; model default reopened correctly; local COST review; downloaded standalone HTML from Overview with 7 evidence rows and chart.');
+            } finally { await browser.close(); }
+          })().catch(e=>{console.error(e);process.exit(1)});
+          '@ | Set-Content (Join-Path $pw 'smoke.cjs') -Encoding utf8
+            node (Join-Path $pw 'smoke.cjs')
+            if ($LASTEXITCODE -ne 0) { throw 'Browser journey failed' }
+          } finally {
+            if (-not $p.HasExited) { taskkill.exe /PID $p.Id /T /F | Out-Null }
+          }
