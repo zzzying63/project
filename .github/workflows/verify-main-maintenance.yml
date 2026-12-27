@@ -94,13 +94,14 @@ jobs:
             const browser = await chromium.launch({executablePath:path,headless:true});
             try {
               const page = await browser.newPage({acceptDownloads:true});
-              page.setDefaultTimeout(120000);
+              page.setDefaultTimeout(30000);
               const errors=[];page.on('pageerror',e=>errors.push(e.message));
               const url='http://127.0.0.1:18736';
               const initial=page.waitForResponse(r=>r.url()===url+'/run' && r.ok());
               await page.goto(url); const baseline=await (await initial).json();
               assert.equal(baseline.dataset,'spy'); assert.equal(baseline.walk.folds.length,49);
               const status=await(await page.request.get(url+'/status')).json();
+              await page.locator('[data-page="stress"]').click();
               await page.locator('#model').click();await page.locator('#engine').selectOption('deepseek');
               assert.equal(await page.locator('#model_name').inputValue(),status.providers.deepseek.model);
               await page.locator('#model_name').fill('');await page.locator('#modelsForm .solid').click();
@@ -109,8 +110,8 @@ jobs:
               await page.locator('[data-page="validation"]').click();
               await page.locator('[data-page="stress"]').click();
               await page.locator('#questions button').nth(1).click();
-              const reviewResponse=page.waitForResponse(r=>r.url()===url+'/review' && r.ok(),{timeout:180000});
-              await page.locator('#run').click();const result=await(await reviewResponse).json();
+              const reviewResponse=page.waitForResponse(r=>r.url()===url+'/review',{timeout:180000});
+              await page.locator('#run').click();const reply=await reviewResponse;const result=await reply.json();assert(reply.ok(),result.error);
               assert.equal(result.review.choice,'COST');assert.equal(result.review.grid.length,7);
               await page.waitForFunction(()=>document.querySelector('#run') && !document.querySelector('#run').disabled);
               await page.locator('[data-page="overview"]').click();await page.locator('#exports').click();
