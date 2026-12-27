@@ -173,4 +173,5 @@ class Core(unittest.TestCase):
 
 
 if __name__ == '__main__':
+    from test_walk import Validation, Providers
     unittest.main(argv=sys.argv[:1], verbosity=2)

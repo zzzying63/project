@@ -1,51 +1,70 @@
-# SignalCheck 2.1
+# SignalCheck 3.0
 
-[**Download the Windows x64 offline package**](https://github.com/zzzying63/project/releases/download/v2.1.0/SignalCheck-2.1.0-Windows-x64.zip) · [Release notes](https://github.com/zzzying63/project/releases/tag/v2.1.0)
+[**Download the Windows x64 offline package**](https://github.com/zzzying63/project/releases/download/v3.0.0/SignalCheck-3.0.0-Windows-x64.zip) · [Release notes](https://github.com/zzzying63/project/releases/tag/v3.0.0) · [Demo guide](Demo.md)
 
-**老师试用**　下载上面的完整 ZIP，全部解压并双击 `Start.cmd`。保持默认的 **Local Qwen**，点击 **Run AI stress test**。无需注册、API 密钥、Python 安装或联网。GitHub 自动生成的 Source code 归档仅适合开发，不含模型和运行环境。
+**老师试用**　下载上方 ZIP，全部解压，双击 `Start.cmd`。点击右上角 **中文**，按 **F** 进入演示模式。默认复权 ETF 回测和本地 Qwen 均可离线使用。GitHub 自动生成的源码包不含模型和运行环境。
 
-## Classroom demo
+SignalCheck tests a moving-average strategy against a fixed rule and buy & hold on matching dates. It is a classroom research tool. Results are historical simulations, not recommendations.
 
-1. Extract the entire release ZIP on Windows 10/11 x64. Allow 3 GB of free disk space and preferably 8 GB of RAM. Double-click `Start.cmd`. Leave the console open. If the browser does not open, use the local URL displayed in the console.
-2. The sample loads automatically. Click **Run AI stress test** with the default question. Look for the window sweep and compare the 60-day and 100-day results.
-3. Click **Broker Cost** or **Execution Lag** and run again. The model reads the question and measured sensitivities to select a test. Python reruns that grid with fixed evaluation dates.
-4. Expand **Performance across consecutive test periods** to see when the selected rule beat the benchmark. Export the results as CSV, Markdown or JSON. Close the console to stop the app.
+![SignalCheck overview](examples/overview30.png)
 
-The full ZIP includes Python, llama.cpp, Qwen, the sample data and an optional signed Microsoft runtime installer for computers missing the C++ runtime. Run `SelfTest.cmd` for diagnostics. The app listens on 127.0.0.1 only.
+## Reproduce the comparison
 
-## What changed since 2.0
+1. Use Windows 10 or 11 x64, preferably 8 GB of RAM and at least 3 GB of free disk space. Extract the entire release. Open `Start.cmd` and leave the console running. The app binds to 127.0.0.1 only. If a C++ runtime is missing, the release includes the optional Microsoft installer in `support`.
+2. **Overview** opens on SPY. Compare the adjusted and unadjusted price bases using the selector, then restore adjusted close. The panel on the right compares buy & hold on identical dates. The gap reflects the price adjustment and compounding. It is not a cash dividend amount.
+3. **Validation** shows one bar per test block. Select a bar to inspect the training scores and subsequent performance. Switch the reference from Fixed to Buy & hold. Select **Inspect weakest block** for an example of a decision that did poorly.
+4. **AI stress test** investigates the fixed reference on the same dates. A model selects window, transaction cost or execution lag. Python runs the trials. This does not tune the rolling strategy on its own test results.
+5. **Export** creates a standalone HTML report, daily equity and drawdown CSV, walk-forward evidence CSV, Markdown summary or full JSON. No API key field is exported. Review your question and any model text before sharing. **F** toggles a cleaner recording view. **Esc** exits it.
 
-- Local Qwen is the default in the full package, including after reset. The optional DeepSeek workflow still uses two stages. If the second stage fails, the app labels the Python summary and preserves the calculated trials.
-- The comparison table uses the same dates, delay and fees for each rule and the benchmark. Subperiods divide one continuous test into up to four blocks of at least 40 returns. Positions carry over. These are descriptive comparisons, not independently trained models.
-- Dual SMA trials keep the fast window fixed and omit invalid shorter windows. Win rate includes both entry and exit costs. Flat or inactive strategies receive no robustness rating.
-- Changing the question clears outdated AI results. Invalid uploads disable exports. The input digest uses UTF-8 file contents including the original line endings.
-- The original 2.0 slides, speech and historical examples remain in the repository. They describe the prior version.
+## What the default run shows
 
-## Two analysis modes
+SPY adjusted close · 2002-08-06 to 2015-12-31 · 3,375 test returns · 5 bp per position change · 100-day SMA reference.
 
-**Local Qwen.** The bundled model classifies the research question into WINDOW, COST or DELAY. Python calculates every trial and builds a structured, rule-based summary. Model decisions can differ from the independent numerical ranking. This is a focused review tool, not general chat.
+| Policy | Cumulative net return | Maximum drawdown |
+|---|---:|---:|
+| Walk-forward | 64.48% | −24.51% |
+| Fixed SMA | 74.78% | −23.63% |
+| Buy & hold | 207.40% | −55.19% |
 
-**Optional DeepSeek.** Select the online provider and supply your own key in the local form or via `DEEPSEEK_API_KEY`. This sends your question, summary measures and trial results to the selected API and can incur charges. Raw CSV rows stay on the computer. The model selects a test and then writes a structured audit. Review its claims against the table. The online mode uses the [DeepSeek API](https://api-docs.deepseek.com/quick_start/pricing/). Configure `DEEPSEEK_BASE_URL` only on the server and only for a trusted HTTPS endpoint. Never commit a key.
+The rolling strategy beat the fixed rule in 15 of 27 blocks but finished 10.30 percentage points behind. The number of winning blocks ignores the size of each return. Buy & hold on raw closes returned 135.33%. The displayed adjustment gap is computed before rounding.
 
-## Data and interpretation
+### Validation protocol
 
-The included [Cboe SPX price series](https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv) covers 2,514 sessions from 2016-01-04 to 2025-12-31. The price index excludes dividends. To use another series, import UTF-8 CSV with ascending unique Date (YYYY-MM-DD) and positive Close values. Maximum 20,000 rows and 2.5 MB. Validate the provenance and adjustment method of external prices independently.
+- The default selection grid is 60, 80, 100, 120 and 140 sessions, scaled to 0.6–1.4 times the reference. Values are deduplicated, with a minimum of 10 days and a strict lower bound above the fast line for Dual SMA. A shared warm-up covers indicators and stress delays.
+- Before execution at close **i**, score each candidate over 504 trailing returns ending at close **i−1**. Training simulations start in cash and include fees. Indicators may use earlier observations for warm-up. EMA uses a causal running history. Training Sharpe uses a zero risk-free rate and 252 sessions per year. Ties favor the reference, then the shorter window. Undefined Sharpes are skipped. If all are undefined the reference is used.
+- Lock the winner for 126 returns, advance the training window by 126 and repeat. Orders use the prior close. A signal at t executes at t+1 and first earns the return from t+1 to t+2. The final block can be shorter. An endpoint shared by adjacent blocks is counted only once as a return. Test equity and holdings carry across boundaries and fees apply only on a change in position.
+- The same out-of-sample dates, basis and costs apply to every comparator. Wealth compounds continuously. A final open position is marked to market. Cash earns zero. Taxes, extra slippage, market impact and execution at the adjusted price itself are not modeled. Adjusted prices are a historical total-return proxy, not quotes available for actual trading.
+- The previous single-split method is in Settings. Its subperiods describe one continuous run with no new fitting. To reproduce the 2.1 example choose SPX, single split, 70%, SMA 100, 5 bp. The fixed net return is 58.24%.
+- Trying many configurations on the same historical period still risks selection bias. The fixed-rule sensitivity score is a heuristic, not a probability. Keep a separate untouched period for any subsequent study.
 
-The strategy observes the close on day t and executes at the next close. At the default 100 days, 5 bp one-way cost and 70% early split, the test runs from 2023-03-02 through 2025-12-31. Cash earns zero. The illustration omits additional slippage, taxes and market impact.
+## Data
 
-| Rule | Cumulative net return | Max drawdown | Sharpe | Orders |
-|---|---:|---:|---:|---:|
-| Price vs. 100-day SMA | 58.24% | −8.49% | 1.53 | 17 |
-| Price vs. 100-day EMA | 51.85% | −9.60% | 1.38 | 19 |
-| Dual SMA 20/100 | 46.56% | −9.31% | 1.24 | 7 |
-| Buy and hold | 71.85% | −18.90% | 1.35 | 1 |
+| Sample | Sessions | Coverage | Available prices |
+|---|---:|---|---|
+| SPY · US equities | 4,025 | 2000-01-03 to 2015-12-31 | Close and dividend-adjusted close |
+| AGG · US bonds | 2,307 | 2006-11-01 to 2015-12-31 | Close and distribution-adjusted close |
+| SPX · US price index | 2,514 | 2016-01-04 to 2025-12-31 | Close only, excluding dividends |
 
-The sensitivity score is a project heuristic, not an overfitting probability. Avoid selecting parameters on a period intended for evaluation. Historical results do not predict future returns.
+The ETF samples are the date and two price columns of the QuantStart QSTrader historical fixtures [SPY](https://github.com/quantstart/qstrader/blob/e6d86a3ac3dc507b26e27b1f20c2949a69438ef7/data/SPY.csv) and [AGG](https://github.com/quantstart/qstrader/blob/e6d86a3ac3dc507b26e27b1f20c2949a69438ef7/data/AGG.csv), sorted ascending through the last complete year shared by both files. See the [upstream license](data/LICENSE-QuantStart.txt). The [Cboe SPX series](https://cdn.cboe.com/api/global/us_indices/daily_prices/SPX_History.csv) is retained separately. These are offline snapshots covering different periods. Do not compare their totals as if the dates matched.
 
-## Development and verification
+For your own data, import an ascending UTF-8 CSV with unique Date values (YYYY-MM-DD) and positive Close and/or Adj Close values. Adjusted Close and Adj_Close are recognized. The default uses adjusted prices when available, for signals, returns and benchmark together. Do not add cash dividends again. Confirm your provider's adjustment convention. A maximum of 20,000 observations and 2.5 MB applies. Short samples can use shorter windows or single split.
 
-The Python backend uses the standard library. With Python 3.12 run `python -B -X utf8 app.py`. The source checkout supports the baseline and optional online provider. For local AI, use the release bundle or place the model at `model.gguf` and the Windows CPU engine under `engine/`. Run `python -B -X utf8 test_core.py` and append `--model` to include real local inference. DeepSeek response tests use fixtures and make no billed calls.
+## AI options
 
-The offline release includes [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) under Apache 2.0, [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171), [CPython 3.12.10 embedded x64](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) and the optional [Microsoft Visual C++ Redistributable](https://learn.microsoft.com/en-us/cpp/windows/latest-supported-vc-redist). See the license files in the bundle. The Python path file includes the project root.
+| Provider | Setup |
+|---|---|
+| Local Qwen (default) | Included in the Windows release. Grammar-constrained selection and a Python summary. No account or internet required. |
+| DeepSeek | Enter a model ID and key or set `DEEPSEEK_API_KEY` before launching. |
+| OpenAI | Choose a Chat Completions model and key or set `OPENAI_API_KEY`. |
+| Ollama | Run a separately installed local server at `http://127.0.0.1:11434/v1` and enter an installed model ID. |
+| Other compatible APIs | Set `SIGNAL_API_BASE` to a trusted HTTPS API base, usually ending in /v1. Optionally set `SIGNAL_API_MODEL` and `SIGNAL_API_KEY`. |
 
-Software Process & Project Management · Theme 6 · Research and educational use only.
+The optional adapters expect POST /chat/completions and a text response at choices[0].message.content. They request a JSON routing decision and a structured JSON review. A failed second stage retains the trials and labels the Python summary. Support depends on the specific model and server. Online calls may incur charges. The question, parameters, summaries and trial evidence leave the machine only for the selected network provider. The daily CSV is not submitted. Keys are not stored in browser storage. Set a custom DEEPSEEK_BASE_URL only for a trusted HTTPS endpoint.
+
+## Development
+
+With Python 3.12 run `python -B -X utf8 app.py`. No third-party Python packages are required. Source users need model.gguf and the engine folder from the release for offline inference. Run `python -B -X utf8 test_core.py` and add `--model` to test actual Qwen inference. The Windows bundle includes `SelfTest.cmd`. Provider contract tests use fixtures. No paid online requests are needed.
+
+The full package includes [Qwen2.5-1.5B-Instruct Q4_K_M](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF), [llama.cpp b13171](https://github.com/ggml-org/llama.cpp/releases/tag/b13171), [CPython 3.12.10 embedded x64](https://www.python.org/ftp/python/3.12.10/python-3.12.10-embed-amd64.zip) and the optional Microsoft Visual C++ Redistributable. License files accompany the corresponding components.
+
+The original v2 slides, speech and earlier examples remain in the project history and repository for reference. Use the 3.0 demo guide for this version.

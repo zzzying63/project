@@ -5,7 +5,7 @@ import subprocess
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from analysis_core import (
-    DEEPSEEK_DEFAULT_BASE,
+    providers,
     DEEPSEEK_DEFAULT_MODEL,
     LOCAL_MODEL_NAME,
     ROOT,
@@ -15,6 +15,9 @@ from analysis_core import (
     local_model_available,
     review,
 )
+
+
+DATA = {'spy': ROOT/'data/SPY.csv', 'agg': ROOT/'data/AGG.csv', 'spx': SAMPLE}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -38,8 +41,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, dict(error='Local requests only.'))
         if self.path == '/':
             self.reply(200, (ROOT / 'index.html').read_bytes(), 'text/html; charset=utf-8')
-        elif self.path == '/sample.csv':
-            self.reply(200, SAMPLE.read_bytes(), 'text/csv; charset=utf-8')
+        elif self.path in ('/ui.js','/style.css'):
+            self.reply(200, (ROOT/self.path[1:]).read_bytes(),
+                       'text/javascript; charset=utf-8' if self.path.endswith('js') else 'text/css; charset=utf-8')
+        elif self.path in ('/sample.csv','/spy.csv','/agg.csv','/spx.csv'):
+            data = DATA.get(self.path[1:-4],SAMPLE)
+            self.reply(200, data.read_bytes(), 'text/csv; charset=utf-8')
         elif self.path == '/status':
             self.reply(
                 200,
@@ -50,6 +57,10 @@ class Handler(BaseHTTPRequestHandler):
                     local_available=local_model_available(),
                     local_model=LOCAL_MODEL_NAME,
                     rules=RULES,
+                    providers={k: dict(label=label, configured=bool(base),
+                                       has_key=bool(key and os.getenv(key,'').strip()), model=model,
+                                       host=base.split('/')[2].split('@')[-1] if '://' in base else '')
+                               for k,(label,base,key,model) in providers().items()},
                 ),
             )
         else:
@@ -67,24 +78,27 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < n < 3000000:
                 raise ValueError('Use a smaller CSV file.')
             a = json.loads(self.rfile.read(n))
-            raw = SAMPLE.read_bytes().decode('utf-8') if a.get('csv') is None else a['csv']
+            dataset = a.get('dataset','spx') if a.get('csv') is None else 'custom'
+            raw = DATA[dataset].read_bytes().decode('utf-8') if dataset!='custom' else a['csv']
             b, run = baseline(
                 raw,
+                mode=a.get('mode','fixed'), train=a.get('train',504), step=a.get('step',126),
+                basis=a.get('basis','auto'),
                 w=a['window'],
                 fee=a['fee'],
                 split=a['split'],
                 rule=a.get('rule', 'sma'),
                 fast_w=a.get('fast_window', 20),
             )
+            b['dataset']=dataset
             if self.path == '/review':
                 b['review'] = review(
                     b,
                     run,
                     brief=a.get('brief', ''),
-                    engine=a.get('engine', 'auto'),
+                    engine=a.get('engine', 'local'),
                     api_key=a.get('api_key', ''),
-                    model_name=a.get('model_name', DEEPSEEK_DEFAULT_MODEL),
-                    base_url=os.getenv('DEEPSEEK_BASE_URL') or DEEPSEEK_DEFAULT_BASE,
+                    model_name=a.get('model_name', ''),
                 )
             elif self.path != '/run':
                 return self.reply(404, {})
@@ -105,7 +119,7 @@ if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1', int(os.getenv('SIGNAL_PORT', '0'))), Handler)
     address = '127.0.0.1:' + str(server.server_port)
     url = 'http://' + address
-    print('SignalCheck 2.1 is running at ' + url + '   Close this window to stop.', flush=True)
+    print('SignalCheck 3.0 is running at ' + url + '   Close this window to stop.', flush=True)
     if not os.getenv('SIGNAL_TEST'):
         webbrowser.open(url)
     try:

@@ -1,6 +1,6 @@
-"""SignalCheck 2.1 — Quantitative Strategy Backtest & Dual-Engine LLM Audit Core.
-Standard library only. Zero look-ahead bias (signal at close t, execute at close t+lag).
-Supports DeepSeek API (substantive 2-stage routing + structured overfitting audit)
+"""SignalCheck 3.0 — Quantitative Strategy Backtest & Dual-Engine LLM Audit Core.
+Standard library only. Causal order timing (signal at close t, execute at close t+lag).
+Supports two-stage Chat Completions routing and structured auditing
 and local offline Qwen2.5-1.5B-Instruct via llama.cpp.
 """
 import csv
@@ -10,7 +10,6 @@ import io
 import json
 import math
 import os
-import statistics as stats
 import subprocess
 import threading
 import urllib.error
@@ -35,13 +34,33 @@ def local_model_available():
     return (ROOT / 'engine/llama-completion.exe').exists() and (ROOT / 'model.gguf').exists()
 
 
-def parse(raw):
+def _columns(headers):
+    keys = [''.join(c for c in h.lower() if c.isalnum()) for h in headers]
+    result = {}
+    for i, h in enumerate(keys):
+        kind = 'adjusted' if h in ('adjclose', 'adjustedclose') else h
+        if kind in ('date', 'close', 'adjusted'):
+            if kind in result:
+                raise ValueError('Ambiguous CSV: duplicate date or price columns.')
+            result[kind] = i
+    if 'date' not in result or not {'close', 'adjusted'}.intersection(result):
+        raise ValueError('CSV needs Date and Close or Adj Close.')
+    return result
+
+
+def read_prices(raw, basis='auto'):
+    if not isinstance(raw, str) or len(raw.encode()) > 2500000:
+        raise ValueError('Use UTF-8 CSV up to 2.5 MB.')
+
     reader = csv.reader(io.StringIO(raw.strip().lstrip('\ufeff'), newline=''), strict=True)
     headers = [h.strip().lower() for h in next(reader, [])]
-    if headers.count('date') != 1 or headers.count('close') != 1:
-        raise ValueError('CSV needs one Date column and one Close column.')
-    i, j = headers.index('date'), headers.index('close')
-    days, prices = [], []
+    cols = _columns(headers)
+    if basis == 'auto':
+        basis = 'adjusted' if 'adjusted' in cols else 'close'
+    if basis not in ('close','adjusted') or basis not in cols:
+        raise ValueError('Selected price column is missing. Choose an available price basis.')
+    i = cols.pop('date')
+    days, series = [], {k: [] for k in cols}
     for n, row in enumerate(reader, 2):
         if not row:
             continue
@@ -49,18 +68,26 @@ def parse(raw):
             day = dt.date.fromisoformat(row[i].strip()).isoformat()
             if day != row[i].strip():
                 raise ValueError
-            price = float(row[j])
-            if not 1e-6 <= price <= 1e10 or len(row) != len(headers):
+            if len(row) != len(headers):
                 raise ValueError
+            for key, j in cols.items():
+                price = float(row[j])
+                if not 1e-6 <= price <= 1e10:
+                    raise ValueError
+                series[key].append(price)
         except (IndexError, ValueError):
-            raise ValueError(f'Row {n}: check YYYY-MM-DD, positive Close and column count.')
+            raise ValueError(f'Row {n}: check YYYY-MM-DD, positive prices and column count.')
         if days and day <= days[-1]:
             raise ValueError(f'Row {n}: dates must be unique and increasing.')
         days.append(day)
-        prices.append(price)
         if len(days) > 20000:
             raise ValueError('Limit the input to 20,000 daily observations.')
-    return days, prices
+    return days, series, basis
+
+
+def parse(raw, basis='auto'):
+    dates, series, selected = read_prices(raw, basis)
+    return dates, series[selected]
 
 
 def _compute_ema(prices, window):
@@ -78,7 +105,8 @@ def _compute_ema(prices, window):
     return ema
 
 
-def simulate(prices, start, end, window, fee, lag=1, rule='sma', fast_window=20):
+def simulate(prices, start, end, window, fee, lag=1, rule='sma', fast_window=20,
+             schedule=None, indicators=None, training=False):
     """Simulate a long-or-cash strategy with strict next-close execution.
     Signal after close t = i - lag, execute at close i, first earn i -> i+1.
     Each period starts flat (cash) before the initial order and marks to market at its end.
@@ -88,11 +116,15 @@ def simulate(prices, start, end, window, fee, lag=1, rule='sma', fast_window=20)
         raise ValueError('Insufficient history for this window, execution lag or date range.')
     if window and rule == 'dual_sma' and not 0 < fast_window < window:
         raise ValueError('Fast window must be shorter than the slow window.')
-    prefix = [0.0]
-    for p in prices:
-        prefix.append(prefix[-1] + p)
-    ema_vals = _compute_ema(prices, window) if (window and rule == 'ema') else None
-
+    # A shared cache holds only causal indicators, never fitted parameters or returns.
+    if indicators is None:
+        indicators = {}
+    if 'prefix' not in indicators:
+        prefix = [0.0]
+        for p in prices:
+            prefix.append(prefix[-1] + p)
+        indicators['prefix'] = prefix
+    prefix = indicators['prefix']
     equity = [1.0]
     dd_curve = [0.0]
     pos = 0
@@ -106,6 +138,8 @@ def simulate(prices, start, end, window, fee, lag=1, rule='sma', fast_window=20)
     trades_won = 0
 
     for i in range(start, end):
+        if schedule is not None and i in schedule:
+            window = schedule[i]
         t = i - lag
         if not window:
             target = 1
@@ -118,7 +152,9 @@ def simulate(prices, start, end, window, fee, lag=1, rule='sma', fast_window=20)
             slow_sma = (prefix[t + 1] - prefix[t + 1 - window]) / window
             target = int(fast_sma > slow_sma)
         elif rule == 'ema':
-            target = int(prices[t] > ema_vals[t])
+            if window not in indicators:
+                indicators[window] = _compute_ema(prices, window)
+            target = int(prices[t] > indicators[window][t])
         else:
             raise ValueError(f'Unknown strategy rule: {rule}')
 
@@ -146,9 +182,12 @@ def simulate(prices, start, end, window, fee, lag=1, rule='sma', fast_window=20)
         dd_curve.append(round(cur_dd * 100.0, 3))
 
     n_ret = len(returns)
-    sd = stats.stdev(returns) if n_ret > 1 else 0.0
-    mean_r = stats.mean(returns) if n_ret else 0.0
+    mean_r = math.fsum(returns) / n_ret
+    sd = math.sqrt(math.fsum((r-mean_r)**2 for r in returns) / (n_ret-1)) if n_ret > 1 else 0.0
     sharpe = (mean_r * math.sqrt(252) / sd) if sd > 1e-12 else None
+
+    if training:
+        return dict(sharpe=sharpe, ret=(equity[-1]-1)*100, orders=orders)
 
     neg_returns = [r for r in returns if r < 0.0]
     if neg_returns:
@@ -226,7 +265,44 @@ def _compute_diagnostics(base, early, probes):
     )
 
 
-def baseline(raw, w=100, fee=5, split=70, rule='sma', fast_w=20):
+def walk_forward(days, px, cut, train, step, w, fee, rule, fast_w, fixed, hold):
+    """Select on trailing net returns up to close i-1; execute at close i.
+    Out-of-sample positions and fees are continuous across all boundaries.
+    """
+    minimum = max(10, fast_w+1) if rule == 'dual_sma' else 10
+    candidates = sorted({max(minimum, round(w*k/10)) for k in (6, 8, 10, 12, 14)})
+    folds, schedule, cache = [], {}, {}
+    last = len(px)-1
+    for start in range(cut, last, step):
+        stop = min(start+step, last)
+        end_train = start-1
+        trials = []
+        for window in candidates:
+            metrics = simulate(px, end_train-train, end_train, window, fee,
+                               rule=rule, fast_window=fast_w, indicators=cache, training=True)
+            trials.append(dict(window=window, **metrics))
+        ranked = [v for v in trials if v['sharpe'] is not None]
+        winner = max(ranked, key=lambda v: (v['sharpe'], -abs(v['window']-w), -v['window'])) if ranked else None
+        schedule[start] = winner['window'] if winner else w
+        folds.append(dict(train_start=days[end_train-train], train_end=days[end_train],
+                          start=days[start], end=days[stop], offset=start-cut, sessions=stop-start,
+                          window=schedule[start], fallback=not ranked, trials=trials))
+    result = simulate(px, cut, last, w, fee, rule=rule, fast_window=fast_w,
+                      indicators=cache, schedule=schedule)
+    for f in folds:
+        left = f['offset']
+        right = left+f['sessions']
+        for key, src in [('ret',result),('hold',hold),('fixed',fixed)]:
+            f[key] = (src['curve'][right]/src['curve'][left]-1)*100
+        f['excess'] = f['ret']-f['hold']
+    return dict(train=train, step=step, candidates=candidates, folds=folds, result=result,
+                beat_hold=sum(f['excess']>1e-9 for f in folds),
+                beat_fixed=sum(f['ret']-f['fixed']>1e-9 for f in folds),
+                changes=sum(a['window']!=b['window'] for a,b in zip(folds,folds[1:])))
+
+
+def baseline(raw, w=100, fee=5, split=70, rule='sma', fast_w=20,
+             mode='fixed', train=504, step=126, basis='auto'):
     if rule not in RULES:
         raise ValueError(f'Unsupported strategy rule. Choose from: {", ".join(RULES)}.')
     if any(type(v) != int for v in (w, fee, split, fast_w)) or not (
@@ -236,11 +312,19 @@ def baseline(raw, w=100, fee=5, split=70, rule='sma', fast_w=20):
     if rule == 'dual_sma' and fast_w >= w:
         raise ValueError('For Dual SMA Crossover, fast window must be strictly smaller than slow window.')
 
-    days, px = parse(raw)
+    if mode not in ('fixed', 'walk') or type(train) != int or type(step) != int or not (
+            train in (126,252,504,756) and step in (63,126,252)):
+        raise ValueError('Invalid evaluation schedule.')
+    days, series, basis = read_prices(raw,basis)
+    px = series[basis]
     # Fixed warm-up for all windows in the stress grid (max 1.4*w) + max delay (5).
     first = math.ceil(1.4 * w) + 4
     last = len(px) - 1
     cut = first + (last - first) * split // 100
+    if mode == 'walk':
+        cut = first + train + 1
+        if last - cut < step + 1:
+            raise ValueError(f'Walk-forward needs at least {cut+step+2} rows. Choose a shorter training/test interval or Fixed mode.')
     if last - cut < 40 or cut - first < 40:
         raise ValueError('Need at least 40 returns on each side after warm-up. Add data or lower the window / split.')
 
@@ -254,8 +338,9 @@ def baseline(raw, w=100, fee=5, split=70, rule='sma', fast_w=20):
 
     base = run()
     hold = simulate(px, cut, last, 0, fee, 1)
-    early = simulate(px, first, cut, w, fee, 1, rule=rule, fast_window=fast_w)
-    earlyhold = simulate(px, first, cut, 0, fee, 1)
+    early_end = cut-1 if mode=='walk' else cut
+    early = simulate(px, first, early_end, w, fee, 1, rule=rule, fast_window=fast_w)
+    earlyhold = simulate(px, first, early_end, 0, fee, 1)
 
     # A sensitivity check may only vary ONE input. Never move the fast line.
     min_window = max(10, fast_w + 1) if rule == 'dual_sma' else 10
@@ -320,6 +405,10 @@ def baseline(raw, w=100, fee=5, split=70, rule='sma', fast_w=20):
         split=split,
         sha256=hashlib.sha256(raw.encode()).hexdigest(),
     )
+    out.update(mode=mode, basis=basis, available=list(series),
+               price_returns={k: (v[last]/v[cut]*(1-fee/10000)-1)*100 for k,v in series.items()})
+    if mode == 'walk':
+        out['walk'] = walk_forward(days,px,cut,train,step,w,fee,rule,fast_w,base,hold)
     return out, run
 
 
@@ -339,49 +428,53 @@ Analyst question: {brief.strip() or 'Which sensitivity score is the highest?'}
 Answer one word only (WINDOW, COST or DELAY)."""
 
 
+def providers():
+    """Keys and custom endpoints are deliberately isolated by provider."""
+    return {
+        'deepseek': ('DeepSeek', os.getenv('DEEPSEEK_BASE_URL') or DEEPSEEK_DEFAULT_BASE, 'DEEPSEEK_API_KEY', DEEPSEEK_DEFAULT_MODEL),
+        'openai': ('OpenAI', 'https://api.openai.com/v1', 'OPENAI_API_KEY', 'gpt-4o-mini'),
+        'ollama': ('Ollama', 'http://127.0.0.1:11434/v1', None, 'qwen2.5:3b'),
+        'compatible': ('Compatible', os.getenv('SIGNAL_API_BASE',''), 'SIGNAL_API_KEY', os.getenv('SIGNAL_API_MODEL','')),
+    }
+
+
 def _call_deepseek_chat(api_key, messages, model=DEEPSEEK_DEFAULT_MODEL, base_url=DEEPSEEK_DEFAULT_BASE, max_tokens=700, json_mode=True):
     """Call DeepSeek (or OpenAI-compatible) chat completions API using stdlib urllib."""
     parts = urlsplit(base_url)
-    if parts.scheme != 'https' or not parts.hostname or parts.username or parts.query or parts.fragment:
-        raise ValueError('Configure a valid HTTPS API address on the server.')
+    ollama = base_url == providers()['ollama'][1]
+    if (not ollama and parts.scheme != 'https') or not parts.hostname or parts.username is not None or parts.query or parts.fragment:
+        raise ValueError('Configure a trusted HTTPS API address on the server.')
     endpoint = base_url.rstrip('/') + '/chat/completions'
-    payload = {
-        'model': model,
-        'messages': messages,
-        'temperature': 0.0,
-        'max_tokens': max_tokens,
-    }
-    if model in ('deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4-flash'):
-        payload['thinking'] = {'type': 'disabled'}
-    if json_mode and 'reasoner' not in model:
-        payload['response_format'] = {'type': 'json_object'}
-
-    req = urllib.request.Request(
-        endpoint,
-        data=json.dumps(payload).encode('utf-8'),
-        headers={
-            'Content-Type': 'application/json',
-            'Authorization': f'Bearer {api_key.strip()}',
-            'User-Agent': 'SignalCheck/2.0',
-        },
-        method='POST',
-    )
+    payload = {'model': model, 'messages': messages}
+    if parts.hostname == 'api.deepseek.com':
+        payload.update(temperature=0.0, max_tokens=max_tokens)
+        if model in ('deepseek-flash', 'deepseek-v4-pro', 'deepseek-v4-flash'):
+            payload['thinking'] = {'type': 'disabled'}
+    if json_mode and parts.hostname in ('api.deepseek.com','api.openai.com') and 'reasoner' not in model:
+        payload['response_format'] = {'type':'json_object'}
+    headers = {'Content-Type':'application/json', 'User-Agent':'SignalCheck/3.0'}
+    if api_key and not ollama:
+        headers['Authorization'] = 'Bearer '+api_key.strip()
+    req = urllib.request.Request(endpoint, data=json.dumps(payload).encode(), headers=headers, method='POST')
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             return None
 
     try:
-        with urllib.request.build_opener(NoRedirect()).open(req, timeout=60) as resp:
-            body = json.loads(resp.read().decode('utf-8'))
+        handlers = [NoRedirect()]
+        if ollama:
+            handlers.append(urllib.request.ProxyHandler({}))
+        with urllib.request.build_opener(*handlers).open(req, timeout=90) as resp:
+            body = json.loads(resp.read(512000).decode('utf-8'))
     except urllib.error.HTTPError as e:
-        raise ValueError(f'DeepSeek returned HTTP {e.code}. Check your key, model and quota.') from None
-    except urllib.error.URLError as e:
-        raise ValueError(f'Unable to reach DeepSeek API: {e.reason}')
+        raise ValueError(f'Model API returned HTTP {e.code}. Check your key, model and quota.') from None
+    except (OSError, ValueError):
+        raise ValueError('Model API unavailable or malformed response. Check the model or switch to offline Qwen.') from None
 
     try:
         content = body['choices'][0]['message']['content'].strip()
     except (KeyError, IndexError, TypeError, AttributeError):
-        raise ValueError('Unexpected response structure from DeepSeek API.')
+        raise ValueError('Unexpected response from model API.')
     return content
 
 
@@ -536,6 +629,11 @@ def _build_deterministic_report(b, choice, grid, worst):
         ],
     }[choice]
 
+    wf = walk_summary(b)
+    if wf:
+        is_oos += (f" On the same dates, rolling selection returned {wf['net_return_pct']:.2f}% "
+                   f"and beat the fixed rule in {wf['beats_fixed']} of {wf['n']} blocks.")
+        recs[-1] = 'Inspect the training scores and subsequent results of the weakest rolling block.'
     return dict(
         source='deterministic_synthesis',
         overfitting_risk=diag['risk_tier'],
@@ -543,8 +641,17 @@ def _build_deterministic_report(b, choice, grid, worst):
         overfitting_assessment=is_oos,
         key_vulnerabilities=vulns,
         parameter_recommendations=recs,
-        limitations='Historical price-index simulation excludes dividends, taxes, and market impact. Not investment advice.',
+        limitations='Historical simulation uses the selected price basis. Taxes and market impact are excluded. Not investment advice.',
     )
+
+
+def walk_summary(b):
+    if 'walk' not in b:
+        return None
+    wf = b['walk']
+    return dict(train=wf['train'], step=wf['step'], n=len(wf['folds']),
+                beats_fixed=wf['beat_fixed'], beats_hold=wf['beat_hold'],
+                net_return_pct=round(wf['result']['ret'],2))
 
 
 def _deepseek_audit_report(api_key, model, base_url, b, brief, choice, grid, worst, route_rationale):
@@ -552,7 +659,10 @@ def _deepseek_audit_report(api_key, model, base_url, b, brief, choice, grid, wor
     diag = b['diagnostics']
     summary_payload = {
         'strategy_rule': b['rule_label'],
-        'parameters': {'window': b['window'], 'fast_window': b['fast_window'], 'fee_bp': b['fee'], 'early_split_pct': b['split']},
+        'price_basis': b['basis'],
+        'scope': 'Stress tests apply to the fixed rule. Rolling results are an independent comparator.',
+        'rolling_comparison': walk_summary(b),
+        'parameters': {'window': b['window'], 'fast_window': b['fast_window'], 'fee_bp': b['fee'], 'early_split_pct': b['split'] if b['mode']=='fixed' else None},
         'analyst_question': brief.strip() or 'General robustness and overfitting audit',
         'test_period': f"{b['dates'][0]} to {b['dates'][-1]} ({len(b['dates']) - 1} daily returns)",
         'early_metrics': {k: round(v, 2) if isinstance(v, float) else v for k, v in b['early'].items() if k in ('ret', 'dd', 'sharpe', 'orders', 'cagr')},
@@ -605,39 +715,42 @@ def _deepseek_audit_report(api_key, model, base_url, b, brief, choice, grid, wor
     if risk not in ('Low', 'Moderate', 'High'):
         risk = diag['risk_tier']
     report = dict(
-        source='deepseek_llm',
+        source='deepseek_llm' if urlsplit(base_url).hostname=='api.deepseek.com' else 'chat_completions',
         overfitting_risk=risk,
         verdict=str(parsed.get('verdict', '')).strip(),
         overfitting_assessment=str(parsed.get('overfitting_assessment', '')).strip(),
         key_vulnerabilities=[str(x).strip() for x in parsed.get('key_vulnerabilities', [])][:4],
         parameter_recommendations=[str(x).strip() for x in parsed.get('parameter_recommendations', [])][:4],
-        limitations=str(parsed.get('limitations', 'Historical price-index simulation excludes dividends and market impact.')).strip(),
+        limitations=str(parsed.get('limitations', 'Historical simulation excludes market impact.')).strip(),
     )
     return report, audit_prompt, raw_resp
 
 
-def review(b, run, brief='', engine='auto', api_key='', model_name=DEEPSEEK_DEFAULT_MODEL, base_url=DEEPSEEK_DEFAULT_BASE):
+def review(b, run, brief='', engine='auto', api_key='', model_name='', base_url=None):
     """Run LLM-driven stress test selection + quantitative audit report.
-    engine: 'auto' | 'deepseek' | 'local'
+    Engines: local, deepseek, openai, ollama, compatible.
     """
     prompt = prompt_for(b, brief)
-    eff_key = (api_key or os.getenv('DEEPSEEK_API_KEY', '')).strip()
-    eff_model = (model_name or DEEPSEEK_DEFAULT_MODEL).strip()
-    eff_base = (base_url or os.getenv('DEEPSEEK_BASE_URL', DEEPSEEK_DEFAULT_BASE)).strip()
-
-    if engine == 'auto':
-        chosen_engine = 'local' if local_model_available() else 'deepseek'
-    else:
-        chosen_engine = engine
-
+    chosen_engine = ('local' if local_model_available() else 'deepseek') if engine=='auto' else engine
     route_rationale = ''
     audit_prompt = None
     audit_raw = None
     warning = ''
 
-    if chosen_engine == 'deepseek':
-        if not eff_key:
-            raise ValueError('DeepSeek API key is required for DeepSeek mode. Enter a key or switch to Local Qwen (Offline).')
+    if chosen_engine in providers():
+        label, eff_base, env_key, default_model = providers()[chosen_engine]
+        if chosen_engine == 'deepseek' and base_url:
+            eff_base = base_url
+        if chosen_engine != 'ollama' and not eff_base.startswith('https://'):
+            raise ValueError('Set SIGNAL_API_BASE to your trusted HTTPS API base before launch.')
+        eff_key = (api_key or os.getenv(env_key,'')).strip() if env_key else ''
+        eff_model = (model_name.strip() or default_model)
+        if not eff_model or len(eff_model)>150:
+            raise ValueError('Specify the model ID.')
+        if env_key and not eff_key:
+            raise ValueError(f'{label} API key is required. Enter a key or switch to offline Qwen.')
+        if eff_key and (not eff_key.isascii() or not eff_key.isprintable()):
+            raise ValueError('Check API key format.')
         route_prompt = (
             prompt.rsplit('\n', 1)[0] + f"\nRule: {b['rule_label']}. " + (f"Fast window: {b['fast_window']} days." if b['rule'] == 'dual_sma' else '') + "\n\nRespond with a valid JSON object: {\"choice\": \"WINDOW\"|\"COST\"|\"DELAY\", \"rationale\": \"1-2 sentence reason\"}."
         )
@@ -655,9 +768,9 @@ def review(b, run, brief='', engine='auto', api_key='', model_name=DEEPSEEK_DEFA
         route_obj = _extract_json_block(route_raw)
         choice = str(route_obj.get('choice', '')).strip().upper()
         if choice not in ('WINDOW', 'COST', 'DELAY'):
-            raise ValueError(f'DeepSeek returned invalid choice: {choice!r}')
+            raise ValueError(f'{label} returned an invalid choice.')
         route_rationale = str(route_obj.get('rationale', '')).strip()
-        model_label = f'DeepSeek ({eff_model})'
+        model_label = f'{label} ({eff_model})'
         grid = _run_grid(b, run, choice)
         worst = min(grid, key=lambda x: x['ret'])
         try:
@@ -665,14 +778,14 @@ def review(b, run, brief='', engine='auto', api_key='', model_name=DEEPSEEK_DEFA
                 eff_key, eff_model, eff_base, b, brief, choice, grid, worst, route_rationale
             )
         except (ValueError, OSError):
-            warning = 'DeepSeek stage 2 failed validation or was unavailable. Python generated the summary from the completed trials.'
+            warning = f'{label} stage 2 failed validation or was unavailable. Python generated the summary from the completed trials.'
             report = _build_deterministic_report(b, choice, grid, worst)
             audit_prompt, audit_raw = 'No validated report', warning
         full_prompt_trace = (
             f"=== STAGE 1: STRESS-TEST ROUTING ({model_label}) ===\n{route_prompt}\n\n"
-            f"--- DeepSeek Stage 1 Response ---\n{route_raw}\n\n"
+            f"--- {label} Stage 1 Response ---\n{route_raw}\n\n"
             f"=== STAGE 2: OVERFITTING & BACKTEST AUDIT ===\n{audit_prompt}\n\n"
-            f"--- DeepSeek Stage 2 Response ---\n{audit_raw}"
+            f"--- {label} Stage 2 Response ---\n{audit_raw}"
         )
     elif chosen_engine == 'local':
         choice = choose_local_qwen(prompt)

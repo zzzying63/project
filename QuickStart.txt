@@ -1,25 +1,21 @@
-SignalCheck 2.1   •   Windows 10/11 x64
+SignalCheck 3.0 · Windows 10/11 x64
 
-1. Extract the entire ZIP. Keep all folders together.
-2. Double-click Start.cmd and leave its console window open.
-3. The browser loads a sample automatically. Click Run AI stress test.
-   No internet, API key or account is required for Local Qwen.
-4. Click Broker Cost or Execution Lag and run again to compare the choices.
-   Use Daily CSV, Report (.md) or Export JSON to save the results.
-5. Close the console to stop the application.
+1. 将完整 ZIP 解压到本地文件夹，双击 Start.cmd。运行期间保留命令行窗口。
+2. 点击右上角“中文”。默认载入 SPY 复权价并完成 27 轮滚动前向验证。
+3. 在“验证明细”中点击任意轮次，查看训练期评分和之后的真实样本外表现。
+4. 在“AI 压力测试”中点击“运行 AI 测试”。本地 Qwen 选择试验方向，Python 计算结果和摘要。
+5. 按 F 切换演示模式，按 Esc 退出。退出演示模式后可导出 HTML、CSV、Markdown 和 JSON。
+6. 关闭命令行窗口停止程序。Demo.md 附中英文录制讲稿，SelfTest.cmd 可运行自检。
 
-If the browser does not open, copy the http://127.0.0.1 URL in the console.
-If Windows reports a missing MSVCP140.dll or VCRUNTIME140.dll, the optional
-Microsoft Visual C++ x64 installer is included in support/vc_redist.x64.exe.
-SelfTest.cmd runs the bundled tests, including three local AI requests.
-The optional DeepSeek provider uses your own key and internet connection.
+默认流程不用联网、安装 Python 或输入密钥。若页面未弹出，请复制窗口中的 http://127.0.0.1 地址。
+仅在提示缺少 MSVCP140.dll 或 VCRUNTIME140.dll 时，才需使用 support 中的微软运行库安装包。
+历史样本仅作课程演示。SPY 和 AGG 的复权样本截至 2015 年，SPX 不含股息，截至 2025 年。
+可导入包含 Date、Close 和/或 Adj Close 的 UTF-8 CSV。导入后请先确认选择的价格口径。
 
-中文快速开始
-
-完整解压后双击 Start.cmd，保留黑色窗口。网页自动打开并载入真实样本。
-保持 Local Qwen，点击 Run AI stress test 即可使用本地 AI。无需注册或联网。
-模型选择压力测试方向，Python 计算指标并生成离线摘要。不是自由聊天机器人。
-点击 Broker Cost 或 Execution Lag 再次运行，可测试其他研究问题。
-若浏览器没有自动打开，请复制控制台中的本机网址。关闭控制台即可停止服务。
-如系统提示缺少微软运行库，可使用 support 目录中的微软离线安装程序。
-双击 SelfTest.cmd 可自检。建议使用 8 GB 及以上内存，解压前预留 3 GB 磁盘。
+Extract the entire release, double-click Start.cmd and keep the console open.
+The default ETF analysis and Local Qwen work offline. Choose Validation to inspect
+the training scores for each block. Choose AI stress test and click Run AI test.
+Press F to toggle focus mode. See Demo.md for a short recording guide.
+If no browser opens, paste the local URL from the console into your browser.
+Run SelfTest.cmd to check the bundled engine. Close the console to stop.
+Optional cloud providers require your own key and may incur charges.
