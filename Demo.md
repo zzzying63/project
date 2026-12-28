@@ -1,4 +1,4 @@
-# SignalCheck 3.1 · 90 秒操作演示 / 90-second walkthrough
+# SignalCheck 3.1.1 · 90 秒操作演示 / 90-second walkthrough
 
 开始前双击 Start.cmd，使用默认 SPY、Adjusted close、100 天 SMA、单边 5 基点。建议浏览器最大化。右上角可以切换中英文。F 键隐藏设置和导出，再按一次恢复。如果录屏或分享，请勿展示密钥。以下数字只对应默认历史样本。
 

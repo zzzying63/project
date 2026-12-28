@@ -137,7 +137,7 @@ if __name__ == '__main__':
     server = ThreadingHTTPServer(('127.0.0.1', int(os.getenv('SIGNAL_PORT', '0'))), Handler)
     address = '127.0.0.1:' + str(server.server_port)
     url = 'http://' + address
-    print('SignalCheck 3.1 is running at ' + url + '   Close this window to stop.', flush=True)
+    print('SignalCheck 3.1.1 is running at ' + url + '   Close this window to stop.', flush=True)
     if not os.getenv('SIGNAL_TEST'):
         webbrowser.open(url)
     try:

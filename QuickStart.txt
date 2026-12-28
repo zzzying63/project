@@ -1,7 +1,7 @@
 SignalCheck | Windows 10/11 x64
 
-1. 下载 v3.1.0 完整离线包，而不是 GitHub 自动生成的 Source code ZIP：
-   https://github.com/zzzying63/project/releases/tag/v3.1.0
+1. 下载 v3.1.1 完整离线包，而不是 GitHub 自动生成的 Source code ZIP：
+   https://github.com/zzzying63/project/releases/tag/v3.1.1
 2. 把完整包解压到本地文件夹，然后双击 Start.cmd。保留命令行窗口。若浏览器未自动打开，请复制窗口中的 http://127.0.0.1 地址。关闭该窗口即可停止程序。
 3. 点击右上角「中文」。默认展示美国股票 ETF（SPY）的复权价回测。先看累计收益，再切换到回撤。在「验证明细」中点击一轮，比较当时的选择与随后的表现。
 4. 在「AI 压力测试」中选择一个问题，点击「运行 AI 测试」。本地 Qwen 选择要改变的条件，Python 计算固定策略的结果。首次运行请耐心等待。

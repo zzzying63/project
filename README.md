@@ -2,7 +2,7 @@
 
 用历史数据比较三种做法：固定用一条均线、定期用过去的数据重选均线，以及一直持有。你可以在相同日期、相同价格口径下，查看每种做法赚了多少、期间最多跌了多少。SignalCheck 不提供实时行情、实时交易信号或投资建议。
 
-**[下载 Windows x64 完整离线包（v3.1.0）](https://github.com/zzzying63/project/releases/download/v3.1.0/SignalCheck-3.1.0-Windows-x64.zip)** · [快速开始 / Quick start](QuickStart.txt) · [演示 / Walkthrough](Demo.md)
+**[下载 Windows x64 完整离线包（v3.1.1）](https://github.com/zzzying63/project/releases/download/v3.1.1/SignalCheck-3.1.1-Windows-x64.zip)** · [快速开始 / Quick start](QuickStart.txt) · [演示 / Walkthrough](Demo.md)
 
 1. **打开。** Windows 10/11 x64：将 ZIP **全部解压**，双击 `Start.cmd`。浏览器会打开本机页面，运行期间请保留命令行窗口。无需另装 Python，也不用注册账号。建议至少 8 GB 内存、3 GB 可用磁盘。
 2. **读懂第一张图。** 点击右上角「中文」。默认样本是 SPY（美国股票 ETF），使用计入分红调整的价格。先比较三条收益曲线，再切换到回撤，看看每种策略从高点最多跌了多少。在「验证明细」点一个区间，可以看到当时为何选中某个窗口，以及它后来的表现。
@@ -24,7 +24,9 @@
 
 **自己的数据与隐私。** 支持 UTF-8 CSV，包含 `Date` 和 `Close` 或 `Adj Close`；日期按 `YYYY-MM-DD` 升序排列且不能重复。默认回测及本地 AI 均可离线使用。只有主动选择云端服务时，问题与分析摘要等信息才会发送到所选服务，可能收费；不会上传逐日 CSV。分享报告前请检查其中的问题和模型文字。
 
-**哪个版本？** 上面的 ZIP 是已发布的 v3.1.0。GitHub 的 **Code → Download ZIP** 只有源码，不含运行环境或模型。当前 `main` 在发行版之后更新了数据集名称校验、模型连接测试和模型设置界面，改进了离线 HTML 中的压力测试表，也修复了改正参数后价格口径意外切换的问题。这些源码改动未包含在上述安装包中。[版本历史](https://github.com/zzzying63/project/releases) · [v3.1.0 文件快照](https://github.com/zzzying63/project/tree/v3.1.0)
+**该下载哪个文件？** 请选择上方的 `SignalCheck-3.1.1-Windows-x64.zip`，内含本地 Qwen 和运行环境。GitHub 自动生成的 Source code 压缩包仅供开发者使用。
+
+**v3.1.1 更新**　修正参数后保留已选的价格口径，防止重复提交模型请求，补充交易日历覆盖范围提示，并改进模型连接测试和 HTML 报告。[查看与 v3.1.0 的差异](https://github.com/zzzying63/project/compare/v3.1.0...v3.1.1)
 
 ## English
 
@@ -36,12 +38,12 @@ Compare a fixed moving average, a rule that periodically selects its window from
 
 The table above shows the full date ranges. Both ETFs start at 100. Their adjusted series include distributions. No dividends are added a second time. The chart starts after the initial training period. For optional model setup and troubleshooting, see [Quick start](QuickStart.txt).
 
-The published **v3.1.0** ZIP includes the local model and runtime. The source archive does not. Later fixes on `main` are not in that ZIP.
+Choose **SignalCheck-3.1.1-Windows-x64.zip** for the local model and runtime. The source archives are for development. This patch keeps the selected price basis after correcting invalid settings, prevents duplicate model requests and improves calendar warnings, connection tests and HTML reports.
 
 ## 方法、验证与旧版本 / Methods, verification and history
 
 - [方法、数据口径、默认结果与开发者运行说明 / Methods, data, reference results and development](docs/Methods.md)
-- [v3.1 数据来源与审计记录 / Data sources and audit](Audit.md)
+- [v3.1.1 数据来源与审计记录 / Data sources and audit](Audit.md)
 - [早期设计存档 / Original brief](docs/history/v1-project-brief.md) · [v3.0 界面 / Earlier interface](https://github.com/zzzying63/project/blob/v3.0.0/examples/overview30.png)
 - [历史发行版 / Previous releases](https://github.com/zzzying63/project/releases) · [比较 v3.0 与 v3.1 的更改 / Compare v3.0 and v3.1](https://github.com/zzzying63/project/compare/v3.0.0...v3.1.0)
 

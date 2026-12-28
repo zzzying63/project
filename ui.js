@@ -1125,7 +1125,7 @@ function report() {
     r = b.review,
     a = r?.report;
   return [
-    '# SignalCheck 3.1 · ' + symbol(),
+    '# SignalCheck 3.1.1 · ' + symbol(),
     dates() + ' · ' + basisName(b.basis) + ' · ' + ruleText() + ' · ' + b.fee + ' bp',
     dataDescription(),
     qualityText(),
@@ -1193,7 +1193,7 @@ function exportHtml() {
   svg.removeAttribute('id');
   svg.setAttribute('width', '100%');
   const html =
-    '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SignalCheck 3.1</title><style>body{font:15px/1.55 Segoe UI,sans-serif;color:#15323b;max-width:1040px;margin:3% auto;padding:0 3%}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}table{font-size:13px;border-collapse:collapse;width:100%}.scroll{overflow:auto}td,th{text-align:right;white-space:nowrap;padding:6px;border-bottom:1px solid #ddd}td:first-child,th:first-child{text-align:left}h1,h2,.selected{color:#007864}svg{max-height:470px;break-inside:avoid}tr{break-inside:avoid}button{display:none}</style><h1>SignalCheck 3.1 · ' +
+    '<!doctype html><html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>SignalCheck 3.1.1</title><style>body{font:15px/1.55 Segoe UI,sans-serif;color:#15323b;max-width:1040px;margin:3% auto;padding:0 3%}pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}table{font-size:13px;border-collapse:collapse;width:100%}.scroll{overflow:auto}td,th{text-align:right;white-space:nowrap;padding:6px;border-bottom:1px solid #ddd}td:first-child,th:first-child{text-align:left}h1,h2,.selected{color:#007864}svg{max-height:470px;break-inside:avoid}tr{break-inside:avoid}button{display:none}</style><h1>SignalCheck 3.1.1 · ' +
     esc(symbol()) +
     '</h1><pre>' +
     esc(report().split('\n\n').slice(1).join('\n\n')) +

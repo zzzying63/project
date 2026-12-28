@@ -1,4 +1,4 @@
-"""SignalCheck 3.1 — Quantitative Strategy Backtest & Dual-Engine LLM Audit Core.
+"""SignalCheck 3.1.1 — Quantitative Strategy Backtest & Dual-Engine LLM Audit Core.
 Standard library only. Causal order timing (signal at close t, execute at close t+lag).
 Supports two-stage Chat Completions routing and structured auditing
 and local offline Qwen2.5-1.5B-Instruct via llama.cpp.
@@ -462,7 +462,7 @@ def baseline(raw, w=100, fee=5, split=70, rule='sma', fast_w=20,
     )
     out.update(quality=inspect_calendar(days,px,dividends), prices=px[cut:],
                dividends=dividends[cut:] if dividends is not None else None,
-               previous_signal_date=days[cut-1], version='3.1.0')
+               previous_signal_date=days[cut-1], version='3.1.1')
     out.update(mode=mode, basis=basis, available=list(series),
                price_returns={k: (v[last]/v[cut]*(1-fee/10000)-1)*100 for k,v in series.items()})
     if mode == 'walk':
@@ -521,7 +521,7 @@ def _call_deepseek_chat(api_key, messages, model=DEEPSEEK_DEFAULT_MODEL, base_ur
         payload.update(temperature=0, max_tokens=max_tokens)
         if json_mode:
             payload['response_format'] = {'type':'json_object'}
-    headers = {'Content-Type':'application/json', 'User-Agent':'SignalCheck/3.1'}
+    headers = {'Content-Type':'application/json', 'User-Agent':'SignalCheck/3.1.1'}
     if api_key and not ollama:
         headers['Authorization'] = 'Bearer '+api_key.strip()
     req = urllib.request.Request(endpoint, data=json.dumps(payload).encode(), headers=headers, method='POST')
